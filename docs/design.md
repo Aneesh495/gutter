@@ -17,11 +17,27 @@ nothing refers to them. Sources are labeled by the nearest DocBook ancestor
 or self with an ID. Anchor-level findings are sorted by ID; link-level
 findings preserve document order.
 
-Next: compare two audited snapshots using stable document IDs, distinguish
-newly broken links from existing debt, and identify affected sections.
-Corpus support should preserve path context without making XML link targets
-perform I/O. Later publish reviewable JSON and HTML, test large manuals,
-and verify clean-checkout install and demo on Linux and macOS.
+Comparison audits each revision independently. A finding's signature is the
+ordered tuple of code, target ID, and nearest source ID. Each match
+consumes one occurrence; repeating the same bad link counts
+as another finding rather than disappearing into a set. The comparison
+preserves current report order for introduced and persisting findings,
+and baseline report order for resolved findings. A duplicate anchor
+regresses only when its count grows; a partial cleanup does not fail the
+check. A duplicate-anchor finding is resolved only once the duplicate
+is gone. Comparison also flags a formerly valid link in unchanged text
+if its target disappears.
+
+A finding without a source ID uses null. Identical unlabeled references
+are compared as occurrences, not tracked as specific elements across
+edits. Changing a source ID is also a change of finding identity; there
+is no fuzzy relocation. Each XML revision independently passes the local
+read boundary and is supplied as a document node, never fetched by the
+stylesheet.
+
+Next: make source location actionable while keeping occurrence matching
+independent of line shifts and display text. Corpus support should
+preserve path context without making XML link targets perform I/O.
 
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;
