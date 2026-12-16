@@ -42,24 +42,35 @@ def read_docbook(path):
     return text
 
 
+def read_revision(path, role):
+    try:
+        return read_docbook(path)
+    except (ValueError, OSError, expat.ExpatError) as error:
+        raise ValueError(f"{role} input: {error}") from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path)
+    parser.add_argument("--baseline", type=Path, help="only fail for findings introduced since this manual")
+    parser.add_argument("input", type=Path, help="current DocBook manual")
     args = parser.parse_args()
     try:
-        xml = read_docbook(args.input)
+        xml = read_revision(args.input, "current")
+        baseline = read_revision(args.baseline, "baseline") if args.baseline is not None else None
         with PySaxonProcessor(license=False) as processor:
             executable = processor.new_xslt30_processor().compile_stylesheet(
                 stylesheet_file=str(STYLESHEET)
             )
             source = processor.parse_xml(xml_text=xml)
+            if baseline is not None:
+                executable.set_parameter("baseline", processor.parse_xml(xml_text=baseline))
             report = executable.transform_to_string(xdm_node=source)
         result = json.loads(report)
     except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
         print(f"gutter: {error}", file=sys.stderr)
         return 2
     sys.stdout.write(report + "\n")
-    return int(bool(result["findings"]))
+    return int(bool(result["introduced" if args.baseline is not None else "findings"]))
 
 
 if __name__ == "__main__":

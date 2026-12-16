@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<book xmlns="http://docbook.org/ns/docbook" xml:id="handbook">
+  <title>Field recorder handbook</title>
+  <chapter xml:id="setup">
+    <title>Setup</title>
+    <para>Before starting, see <xref linkend="sync-clock"/>.</para>
+    <section xml:id="clock-calibration">
+      <title>Calibrate the clock</title>
+      <para>Use one clock source for all inputs.</para>
+    </section>
+  </chapter>
+</book>

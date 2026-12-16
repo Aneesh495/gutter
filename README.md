@@ -4,19 +4,26 @@ Gutter checks cross-references in versioned DocBook manuals. The goal is to
 show what a manual revision broke and where to fix it, even when the affected
 paragraph was not edited.
 
-The first slice audits local DocBook 5 links in one XML document. It reports
-missing targets, duplicate anchors, and links whose target is ambiguous. It
-does not yet compare revisions, resolve links across files, or validate the
-whole DocBook grammar.
+Gutter audits local DocBook 5 links, including missing targets, duplicate
+anchors, and links with ambiguous targets. Compare a baseline and a current
+manual to fail only for findings introduced by the revision. Gutter does
+not yet resolve links across files or validate the whole DocBook grammar.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python gutter.py tests/fixtures/manual.xml
+.venv/bin/python gutter.py --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Exit 0 means no findings, 1 means the report contains findings, and 2 means
-the audit could not run. Findings are JSON on stdout; input errors go to stderr.
+In single-file mode, exit 1 means the report contains findings. In baseline
+mode, exit 1 means at least one finding was introduced; existing findings
+remain visible under `persisting` and fixed findings under `resolved`. Exit
+0 means the selected check passed, and 2 means it could not run. Findings
+are JSON on stdout; input errors go to stderr.
+
+In the revised example, the `setup` section is flagged because its unchanged
+reference still points to `sync-clock`, which was renamed.
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded.
