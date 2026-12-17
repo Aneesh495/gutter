@@ -1,5 +1,6 @@
 """Run the local DocBook audit stylesheet."""
 import argparse
+from bisect import bisect_left
 from collections import Counter
 import json
 from pathlib import Path
@@ -204,6 +205,74 @@ def audit_document(current, baseline, locations):
     return report, json.loads(report)
 
 
+def find_source_lines(xml, requested):
+    """Resolve only emitted XPaths, replaying the already validated buffer."""
+    if not requested:
+        return {}
+    ordered = sorted(requested)
+    parser = expat.ParserCreate(encoding="UTF-8", namespace_separator=" ")
+    lines = {}
+    path = ""
+    frames = [(0, Counter())]
+    skipped_depth = 0
+
+    def has_prefix(prefix):
+        i = bisect_left(ordered, prefix)
+        return i < len(ordered) and ordered[i].startswith(prefix)
+
+    def start(name, _):
+        nonlocal path, skipped_depth
+        if skipped_depth:
+            skipped_depth += 1
+            return
+        uri, _, local = name.rpartition(" ")
+        stem = f"{path}/Q{{{uri}}}{local}["
+        if not has_prefix(stem):
+            skipped_depth = 1
+            return
+        siblings = frames[-1][1]
+        siblings[name] += 1
+        candidate = f"{stem}{siblings[name]}]"
+        if candidate in requested:
+            lines[candidate] = parser.CurrentLineNumber
+        if has_prefix(candidate + "/"):
+            frames.append((len(path), Counter()))
+            path = candidate
+        else:
+            skipped_depth = 1
+
+    def end(_):
+        nonlocal path, skipped_depth
+        if skipped_depth:
+            skipped_depth -= 1
+        else:
+            length, _siblings = frames.pop()
+            path = path[:length]
+
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.Parse(xml, True)
+    if len(lines) != len(requested):
+        raise ValueError("could not resolve every finding to a source line")
+    return lines
+
+
+def add_source_lines(result, current, baseline):
+    def annotate(findings, xml):
+        lines = find_source_lines(
+            xml, {path for finding in findings for path in finding["locations"]})
+        for finding in findings:
+            finding["lines"] = [lines[path] for path in finding["locations"]]
+
+    if baseline is None:
+        annotate(result["findings"], current)
+    else:
+        annotate(result["introduced"] + result["persisting"], current)
+        annotate(result["resolved"], baseline)
+    result["format"] = 5
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
 def finding_label(count):
     return f"{count} finding" if count == 1 else f"{count} findings"
 
@@ -244,11 +313,15 @@ def main():
     mode.add_argument("--corpus", action="store_true", help="audit the documents listed in a JSON manifest")
     parser.add_argument("--baseline-corpus", type=Path, help="compare with an older manifest (requires --corpus)")
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
+    parser.add_argument("--source-lines", action="store_true",
+                        help="include element paths and 1-based lines (single-file audits only)")
     parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
     if args.baseline_corpus is not None and not args.corpus:
         parser.error("--baseline-corpus requires --corpus")
+    if args.source_lines and args.corpus:
+        parser.error("--source-lines is only available for single-file audits")
     try:
         if args.baseline_corpus is not None:
             current = read_corpus_revision(args.input, "current")
@@ -259,7 +332,9 @@ def main():
         else:
             current = read_revision(args.input, "current")
             baseline = read_revision(args.baseline, "baseline") if args.baseline is not None else None
-            report, result = audit_document(current, baseline, args.locations)
+            report, result = audit_document(current, baseline, args.locations or args.source_lines)
+            if args.source_lines:
+                report = add_source_lines(result, current, baseline)
     except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
         print(f"gutter: {error}", file=sys.stderr)
         return 2

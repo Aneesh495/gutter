@@ -67,8 +67,14 @@ name. A location is a display and navigation field only: it does not enter
 the comparison signature. All members of a duplicate group are located
 in document order. Introduced and persisting diagnostics refer to the
 current tree, while resolved diagnostics keep the baseline location.
-No path is executed by the auditor and it makes no claim about an
-editor's line numbering. Format 1 remains the default.
+No path is executed by the auditor. Format 1 remains the default.
+
+The single-file format 5 adds one source line per path. Python replays
+the same validated in-memory text with Expat (not a second file read),
+tracking expanded-name sibling indexes only along prefixes needed by
+the reported locations. A path that fails to resolve prevents the
+report instead of yielding a guessed line. Source lines do not enter
+the comparison signature or change either older format.
 
 Corpus manifests are an explicit input boundary, not a crawl. JSON defines
 a bounded list of relative names; those names, not absolute filesystem paths
