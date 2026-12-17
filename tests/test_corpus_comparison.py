@@ -124,6 +124,26 @@ class CorpusComparison(unittest.TestCase):
         self.assertEqual(report["introduced"], [])
         self.assertEqual(len(report["resolved"]), 3)
 
+    def test_changing_named_link_spelling_keeps_baseline_occurrence(self):
+        self.put(self.old, "index.xml", '<para xml:id="p">'
+                 '<olink targetdoc="setup" targetptr="lost"/></para>')
+        self.put(self.new, "index.xml", '<para xml:id="p">'
+                 '<link xl:role="http://docbook.org/xlink/role/olink" xl:href="setup#lost"/></para>')
+        for revision in (self.old, self.new):
+            self.put(revision, "setup.xml", "")
+            (revision / "manifest.json").write_text(json.dumps({
+                "documents": ["index.xml", "setup.xml"],
+                "document-names": {"setup": "setup.xml"},
+            }), encoding="utf-8")
+        result = self.compare("--locations")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        report = json.loads(result.stdout)["documents"][0]["report"]
+        self.assertEqual((report["introduced"], report["resolved"]), ([], []))
+        finding, = report["persisting"]
+        self.assertEqual((finding["code"], finding["target-document"], finding["target-path"],
+                          finding["target"]), ("missing-target", "setup", "setup.xml", "lost"))
+        self.assertTrue(finding["locations"][0].endswith("}link[1]"))
+
     def test_duplicate_growth_is_scoped_to_each_file(self):
         anchor = '<anchor xml:id="same"/>'
         for revision, a, b in ((self.old, 2, 3), (self.new, 3, 2)):

@@ -166,6 +166,56 @@ class Corpus(unittest.TestCase):
                      if entry["path"] == "a.xml")
         self.assertEqual((first["references"], first["findings"]), (1, []))
 
+    def test_olink_role_uses_literal_names_not_paths_in_named_mode(self):
+        role = 'xl:role="http://docbook.org/xlink/role/olink"'
+        self.put("a.xml", '<para xml:id="source">'
+                 f'<phrase {role} xl:type="simple" xl:href="guide.xml#named"/>'
+                 f'<link {role} xl:href="guide.xml#duplicated"/>'
+                 f'<link {role} xl:href="guide.xml#relative"/>'
+                 '<link xl:href="guide.xml#relative"/>'
+                 f'<link {role} xl:href="chapters/guide.xml#named"/>'
+                 f'<link {role} xl:href="https://example.invalid/help#named"/>'
+                 f'<link {role} xl:href="#missing"/>'
+                 f'<link {role} xl:href="guide.xml#"/>'
+                 f'<link {role} xl:href="guide.xml#named#extra"/>'
+                 f'<link {role} xl:href="guide.xml# named "/>'
+                 f'<link {role} xl:href="guide.xml#named" xl:type="extended"/>'
+                 f'<phrase xml:base="chapters/"><link {role} xl:href="guide.xml#named"/></phrase>'
+                 f'<link {role} xl:href="guide.xml#named" localinfo="custom"/>'
+                 f'<link {role} xl:href="guide.xml#named" type="custom"/>'
+                 f'<link {role} linkend="source" xl:href="ignored#other"/>'
+                 '<link xl:role="urn:other" xl:href="guide.xml#relative"/>'
+                 '</para>')
+        self.put("guide.xml", '<anchor xml:id="relative"/>')
+        self.put("chapters/guide.xml", '<anchor xml:id="named"/>'
+                 '<anchor xml:id="duplicated"/><anchor xml:id="duplicated"/>')
+        docs = ["guide.xml", "a.xml", "chapters/guide.xml"]
+
+        def source_report(options):
+            result = self.run_manifest(json.dumps({"documents": docs, **options}), "--locations")
+            self.assertEqual((result.returncode, result.stderr), (1, ""))
+            return json.loads(result.stdout)["documents"][0]["report"]
+
+        report = source_report({"document-names": {"guide.xml": "chapters/guide.xml"}})
+        self.assertEqual(report["references"], 8)
+        self.assertEqual([(f["code"], f["target-document"], f.get("target-path"), f["target"])
+                          for f in report["findings"]],
+                         [("ambiguous-target", "guide.xml", "chapters/guide.xml", "duplicated"),
+                          ("missing-target", "guide.xml", "chapters/guide.xml", "relative"),
+                          ("unmapped-document-name", "chapters/guide.xml", None, "named"),
+                          ("unmapped-document-name", "https://example.invalid/help", None, "named")])
+        for index, finding in zip((1, 2, 4, 5), report["findings"]):
+            self.assertEqual(finding["source"], "source")
+            self.assertTrue(finding["locations"][0].endswith(f"}}link[{index}]"))
+
+        # Without the map, legacy relative and local fragment checks are unchanged.
+        legacy = source_report({})
+        self.assertEqual(legacy["references"], 10)
+        self.assertEqual([(f.get("target-path"), f["target"]) for f in legacy["findings"]],
+                         [("guide.xml", "named"), ("guide.xml", "duplicated"), (None, "missing"),
+                          ("guide.xml", "named"), ("guide.xml", "named")])
+        self.assertTrue(all("target-document" not in f for f in legacy["findings"]))
+
     def test_document_names_cannot_add_inputs_or_override_bindings(self):
         self.put("a.xml", "")
         (self.root / "never-read.xml").write_text("not XML", encoding="utf-8")

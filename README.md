@@ -157,10 +157,13 @@ comparison revision uses its own bindings.
 
 The [DocBook reference](https://tdg.docbook.org/tdg/5.2/olink.html)
 leaves pointer interpretation to the application. Gutter supports only
-explicit `olink` elements with an exact name and a bare XML ID. It does
-not apply this rule to XLink role syntax, explicit base overrides, or
-elements with custom `type` or `localinfo`. When the mapping is absent,
-the named-link check is off. A mapping can hold up to 128 unique,
+an exact name and a bare XML ID. The equivalent
+`<link xlink:role="http://docbook.org/xlink/role/olink" xlink:href="setup#clock-sync">Clock setup</link>`
+uses the same lookup, not relative path resolution. A supported `linkend`
+still takes precedence. Extended XLinks, explicit base overrides, and
+custom `type` or `localinfo` conventions are outside the named check.
+Without the mapping, ordinary XLink checks are unchanged. A mapping can
+hold up to 128 unique,
 case-sensitive names of 1–1,024 visible ASCII characters, excluding
 `#`. Neither a URI-shaped name nor a filename is looked up on disk or
 over the network. Several names can point to one listed path.
