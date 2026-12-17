@@ -1,0 +1,129 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from test_corpus import ROOT, article
+
+
+class CorpusComparison(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.old = self.root / "old"
+        self.new = self.root / "new"
+        self.old.mkdir()
+        self.new.mkdir()
+
+    def put(self, revision, name, body):
+        path = revision / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(article(body), encoding="utf-8")
+
+    def manifest(self, revision, *names):
+        (revision / "manifest.json").write_text(json.dumps({"documents": names}), encoding="utf-8")
+
+    def compare(self, *options, corpus=True):
+        return subprocess.run([
+            sys.executable, str(ROOT / "gutter.py"), *(["--corpus"] if corpus else []),
+            "--baseline-corpus", str(self.old / "manifest.json"),
+            str(self.new / "manifest.json"), *options,
+        ], cwd=self.root, capture_output=True, text=True, timeout=15)
+
+    def test_unchanged_source_reports_removed_anchor_and_file(self):
+        for revision in (self.old, self.new):
+            self.put(revision, "intro.xml", '<para xml:id="p">'
+                     '<link xl:href="a/setup.xml#clock">A</link>'
+                     '<link xl:href="b/setup.xml#clock">B</link>'
+                     '<link xl:href="retired.xml#clock">Retired</link></para>')
+            self.put(revision, "b/setup.xml", '<anchor xml:id="clock"/>')
+        self.put(self.old, "a/setup.xml", '<anchor xml:id="clock"/>')
+        self.put(self.new, "a/setup.xml", '<anchor xml:id="sync"/>')
+        self.put(self.old, "retired.xml", '<anchor xml:id="clock"/><xref linkend="old"/>')
+        self.put(self.new, "added.xml", '<xref linkend="new"/>')
+        self.manifest(self.old, "retired.xml", "b/setup.xml", "intro.xml", "a/setup.xml")
+        self.manifest(self.new, "intro.xml", "added.xml", "b/setup.xml", "a/setup.xml")
+        result = self.compare("--locations")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "")
+        data = json.loads(result.stdout)
+        self.assertEqual((data["format"], data["kind"]), (4, "corpus-comparison"))
+        self.assertEqual([entry["path"] for entry in data["documents"]],
+                         ["a/setup.xml", "added.xml", "b/setup.xml", "intro.xml", "retired.xml"])
+        by_path = {entry["path"]: entry for entry in data["documents"]}
+        intro = by_path["intro.xml"]["report"]
+        self.assertEqual(intro["format"], 2)
+        self.assertEqual([(f["code"], f["target-path"]) for f in intro["introduced"]],
+                         [("missing-target", "a/setup.xml"), ("unlisted-document", "retired.xml")])
+        self.assertTrue(intro["introduced"][1]["locations"][0].endswith("}link[3]"))
+        self.assertEqual(by_path["added.xml"]["state"], "added")
+        self.assertEqual(by_path["added.xml"]["report"]["introduced"][0]["target"], "new")
+        self.assertEqual(by_path["retired.xml"]["state"], "removed")
+        self.assertEqual(by_path["retired.xml"]["report"]["resolved"][0]["target"], "old")
+        self.manifest(self.new, "b/setup.xml", "a/setup.xml", "added.xml", "intro.xml")
+        self.assertEqual(self.compare("--locations").stdout, result.stdout)
+
+    def test_counts_occurrences_per_source_and_target_at_current_or_old_location(self):
+        link_a = '<link xl:href="a.xml#lost">A</link>'
+        link_b = '<link xl:href="b.xml#lost">B</link>'
+        for revision, links, extra in (
+            (self.old, link_a + link_b, ""),
+            (self.new, link_b + link_b, "<para/>"),
+        ):
+            self.put(revision, "index.xml", extra + f'<para xml:id="p">{links}</para>')
+            self.put(revision, "a.xml", "")
+            self.put(revision, "b.xml", "")
+            self.put(revision, "other.xml", '<xref linkend="lost"/>')
+            self.manifest(revision, "b.xml", "index.xml", "other.xml", "a.xml")
+        result = self.compare("--locations")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        by_path = {entry["path"]: entry["report"] for entry in json.loads(result.stdout)["documents"]}
+        index = by_path["index.xml"]
+        for key, target, suffix in (
+            ("introduced", "b.xml", "}para[2]/Q{http://docbook.org/ns/docbook}link[2]"),
+            ("persisting", "b.xml", "}para[2]/Q{http://docbook.org/ns/docbook}link[1]"),
+            ("resolved", "a.xml", "}para[1]/Q{http://docbook.org/ns/docbook}link[1]"),
+        ):
+            finding, = index[key]
+            self.assertEqual(finding["target-path"], target)
+            self.assertTrue(finding["locations"][0].endswith(suffix), finding)
+        self.assertEqual(by_path["other.xml"]["persisting"][0]["target"], "lost")
+
+    def test_duplicate_growth_is_scoped_to_each_file(self):
+        anchor = '<anchor xml:id="same"/>'
+        for revision, a, b in ((self.old, 2, 3), (self.new, 3, 2)):
+            self.put(revision, "a.xml", anchor * a)
+            self.put(revision, "b.xml", anchor * b)
+            self.manifest(revision, "b.xml", "a.xml")
+        result = self.compare()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        first, second = (e["report"] for e in json.loads(result.stdout)["documents"])
+        self.assertEqual(first["introduced"], [{"code": "duplicate-anchor", "target": "same", "count": 3}])
+        self.assertEqual(first["resolved"], [])
+        self.assertEqual(second["persisting"], [{"code": "duplicate-anchor", "target": "same", "count": 2}])
+        self.assertEqual(second["introduced"], [])
+
+    def test_only_introduced_findings_fail_and_input_errors_are_atomic(self):
+        self.put(self.old, "a.xml", '<xref linkend="old"/><xref linkend="known"/>')
+        self.put(self.new, "a.xml", '<xref linkend="known"/>')
+        self.manifest(self.old, "a.xml")
+        self.manifest(self.new, "a.xml")
+        clean = self.compare()
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        report = json.loads(clean.stdout)["documents"][0]["report"]
+        self.assertEqual(report["introduced"], [])
+        self.assertEqual(report["persisting"][0]["target"], "known")
+        self.assertEqual(report["resolved"][0]["target"], "old")
+        for revision, role in ((self.old, "baseline"), (self.new, "current")):
+            self.manifest(revision, "missing.xml")
+            result = self.compare()
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertIn(f"{role} corpus: document 'missing.xml'", result.stderr)
+            self.manifest(revision, "a.xml")
+        invalid = self.compare(corpus=False)
+        self.assertEqual(invalid.returncode, 2)
+        self.assertIn("--baseline-corpus requires --corpus", invalid.stderr)

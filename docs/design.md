@@ -69,7 +69,15 @@ broken link pass. Format 3 contains per-file reports; only cross-file
 diagnostics add a target path. Their optional locations still point at the
 source link. Single-document JSON and comparison signatures do not change.
 
-The next increment will compare two independently bounded corpus manifests.
+Corpus comparison (format 4) takes two distinct maps. Each revision uses
+its own manifest root, input budget and anchor index. The stylesheet walks
+the sorted union of logical paths and runs the same occurrence comparison
+per source file. Cross-file signatures also include the normalized target
+path, so identical fragment IDs in two target files cannot cancel out.
+Added files have no baseline findings and removed files have no current
+findings. Removing a target file can still introduce a finding in an
+unchanged source file. The comparison never reparses input or loads a
+linked document.
 
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;

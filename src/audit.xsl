@@ -9,6 +9,7 @@
   <xsl:output method="json" indent="yes"/>
   <xsl:param name="baseline" as="document-node()?" select="()"/>
   <xsl:param name="corpus" as="map(xs:string, document-node())" select="map {}"/>
+  <xsl:param name="baseline-corpus" as="map(xs:string, document-node())" select="map {}"/>
   <xsl:param name="source-path" as="xs:string?" select="()"/>
   <xsl:param name="include-locations" as="xs:boolean" select="false()"/>
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
@@ -72,6 +73,8 @@
 
   <xsl:function name="g:audit" as="map(*)">
     <xsl:param name="document" as="document-node()"/>
+    <xsl:param name="corpus" as="map(xs:string, document-node())"/>
+    <xsl:param name="source-path" as="xs:string?"/>
     <xsl:variable name="anchors" select="$document//db:*[@xml:id]"/>
     <xsl:variable name="links" as="map(*)*">
       <xsl:for-each select="$document//db:xref[@linkend] | $document//db:link[@linkend] |
@@ -125,7 +128,7 @@
   <xsl:function name="g:identity" as="xs:string">
     <xsl:param name="finding" as="map(*)"/>
     <xsl:sequence select="serialize(
-      [$finding?code, $finding?target, $finding?source],
+      [$finding?code, $finding?target, $finding?source, $finding?target-path],
       map { 'method': 'json' }
     )"/>
   </xsl:function>
@@ -156,37 +159,55 @@
     </xsl:iterate>
   </xsl:function>
 
-  <xsl:template match="/">
-    <xsl:variable name="current" select="g:audit(.)"/>
-    <xsl:choose>
-      <xsl:when test="exists($baseline)">
-        <xsl:variable name="old" select="g:audit($baseline)?findings?*"/>
-        <xsl:variable name="new" select="$current?findings?*"/>
-        <xsl:variable name="old-duplicate-counts" as="map(xs:string, xs:integer)">
-          <xsl:map>
-            <xsl:for-each select="$old[?code eq 'duplicate-anchor']">
-              <xsl:map-entry key="?target" select="?count"/>
-            </xsl:for-each>
-          </xsl:map>
-        </xsl:variable>
-        <xsl:variable name="marked" as="map(*)*">
-          <xsl:for-each select="g:mark($new, g:counts($old))">
-            <xsl:variable name="f" select="?finding"/>
-            <xsl:variable name="worse" select="$f?code eq 'duplicate-anchor' and
-              $f?count gt $old-duplicate-counts($f?target)"/>
-            <xsl:sequence select="map:put(., 'introduced', not(?matched) or $worse)"/>
-          </xsl:for-each>
-        </xsl:variable>
+  <xsl:function name="g:compare" as="map(*)">
+    <xsl:param name="old" as="map(*)*"/>
+    <xsl:param name="new" as="map(*)*"/>
+    <xsl:variable name="old-duplicate-counts" as="map(xs:string, xs:integer)">
+      <xsl:map>
+        <xsl:for-each select="$old[?code eq 'duplicate-anchor']">
+          <xsl:map-entry key="?target" select="?count"/>
+        </xsl:for-each>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:variable name="marked" as="map(*)*">
+      <xsl:for-each select="g:mark($new, g:counts($old))">
+        <xsl:variable name="f" select="?finding"/>
+        <xsl:variable name="worse" select="$f?code eq 'duplicate-anchor' and
+          $f?count gt $old-duplicate-counts($f?target)"/>
+        <xsl:sequence select="map:put(., 'introduced', not(?matched) or $worse)"/>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="map {
+      'format': $report-format, 'kind': 'comparison',
+      'introduced': array { $marked[?introduced]?finding },
+      'persisting': array { $marked[not(?introduced)]?finding },
+      'resolved': array { g:mark($old, g:counts($new))[not(?matched)]?finding }
+    }"/>
+  </xsl:function>
+
+  <xsl:template name="compare-corpora">
+    <!-- Path identity is explicit, not inferred from matching filenames or anchors. -->
+    <xsl:variable name="documents" as="map(*)*">
+      <xsl:for-each select="sort(distinct-values((map:keys($baseline-corpus), map:keys($corpus))))">
+        <xsl:variable name="path" select="."/>
+        <xsl:variable name="baseline-file" select="$baseline-corpus($path)"/>
+        <xsl:variable name="current-file" select="$corpus($path)"/>
+        <xsl:variable name="old" select="$baseline-file ! g:audit(., $baseline-corpus, $path)?findings?*"/>
+        <xsl:variable name="new" select="$current-file ! g:audit(., $corpus, $path)?findings?*"/>
         <xsl:sequence select="map {
-          'format': $report-format, 'kind': 'comparison',
-          'introduced': array { $marked[?introduced]?finding },
-          'persisting': array { $marked[not(?introduced)]?finding },
-          'resolved': array { g:mark($old, g:counts($new))[not(?matched)]?finding }
+          'path': $path,
+          'state': if (empty($baseline-file)) then 'added' else if (empty($current-file)) then 'removed' else 'retained',
+          'report': g:compare($old, $new)
         }"/>
-      </xsl:when>
-      <xsl:otherwise>
-        <xsl:sequence select="$current"/>
-      </xsl:otherwise>
-    </xsl:choose>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="map {'format': 4, 'kind': 'corpus-comparison', 'documents': array {$documents}}"/>
+  </xsl:template>
+
+  <xsl:template match="/">
+    <xsl:variable name="current" select="g:audit(., $corpus, $source-path)"/>
+    <xsl:sequence select="if (exists($baseline))
+      then g:compare(g:audit($baseline, map {}, ())?findings?*, $current?findings?*)
+      else $current"/>
   </xsl:template>
 </xsl:stylesheet>
