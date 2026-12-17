@@ -43,3 +43,37 @@ The last two comparisons are deliberate mutations, not upstream defects.
 For both links, the runner checks native JSON and SARIF line numbers against
 the actual XML tags. In the repair report, prior lines live in baseline metadata
 and are not shown as current annotations.
+
+## Complete OASIS committee drafts
+
+The chapter subset above has incomplete link targets. A second case uses the
+complete **DocBook Schema Version 5.0** committee drafts
+[CD-01](https://docs.oasis-open.org/docbook/specs/docbook-5.0-spec-cd-01.html)
+and [CD-04](https://docs.oasis-open.org/docbook/specs/docbook-5.0-spec-cd-04.html).
+Neither selected article has an external subset or XIncludes. No upstream
+source or derivative XML is bundled with Gutter.
+
+Acquire the two XML sources from the [publisher's index](https://docs.oasis-open.org/docbook/specs/).
+Name them cd-01.xml and cd-04.xml in the same scratch directory, then run
+the test without network access:
+
+~~~sh
+python tools/verify_upstream_docbook.py --case oasis --sources "$inputs" --gutter "$PWD/.venv/bin/gutter"
+~~~
+
+The harness accepts only the exact, size-bounded SHA-256-pinned inputs. It
+materializes their internal text entities with ElementTree and writes each
+entire article to scratch XML without the internal DOCTYPE. Gutter itself does
+not parse DTDs or fetch resources. Locations are measured against this normalized
+XML, not the publisher's original text. This is not a general importer for
+arbitrary documents with entities.
+
+An independent inventory counts 122 and 118 unique anchors, respectively.
+Both complete articles have 11 in-scope links and no missing destinations.
+The test renames the bibliography anchor rfc3023 in a throwaway local copy
+while leaving all three references untouched. Gutter reports all three as
+introduced (exit 1), then as resolved when compared with the unmodified
+candidate (exit 0). JSON and SARIF agree on their exact source lines.
+
+This is a compatibility test on two named revisions, not a validation of the
+specification's content or a purported error in the original documents.
