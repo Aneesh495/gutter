@@ -139,18 +139,29 @@ class RevisionGate(unittest.TestCase):
         self.assertEqual(repaired.returncode, 0, repaired.stderr)
         self.assertIn("0 introduced, 1729 persisting, 1 resolved", repaired.stderr)
 
-    def test_format_disagreement_cannot_leave_partial_artifacts(self):
-        fake = self.root / "different statuses"
-        fake.write_text(
-            '#!/bin/bash\nprintf "{}\\n"\nfor arg in "$@"; do\n'
-            '    [[ "$arg" != --sarif ]] || exit 1\ndone\nexit 0\n',
+    def test_gate_invokes_the_audit_once(self):
+        calls = self.root / "audit calls"
+        wrapped = self.root / "counted gutter"
+        wrapped.write_text(
+            "#!/bin/bash\nprintf 'audit\\n' >> " + shlex.quote(str(calls))
+            + "\nexec " + shlex.quote(self.env["GUTTER_TEST_BIN"]) + ' "$@"\n',
             encoding="utf-8",
         )
+        wrapped.chmod(0o700)
+        run, paths = self.gate("candidate", wrong=str(wrapped))
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ["audit"])
+        self.assertTrue((paths / "changes.json").is_file())
+        self.assertTrue((paths / "changes.sarif").is_file())
+
+    def test_missing_sidecar_cannot_leave_partial_artifacts(self):
+        fake = self.root / "json without sidecar"
+        fake.write_text('#!/bin/bash\nprintf "{}\\n"\n', encoding="utf-8")
         fake.chmod(0o700)
         run, paths = self.gate("candidate", wrong=str(fake))
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual([p.name for p in paths.iterdir()], ["summary.txt"])
-        self.assertIn("disagreed: 0/1", run.stderr)
+        self.assertIn("no reports saved", run.stderr)
 
 
 if __name__ == "__main__":

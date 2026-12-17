@@ -165,6 +165,18 @@ persisting or resolved results. Invalid input exits 2 without a partial
 log. The optional summary stays on stderr. This flag supplies its own
 locations, works with corpus manifests only, and does not upload the log.
 
+Use `--sarif-out PATH` instead of `--sarif` when you need both formats.
+It keeps line-aware JSON on stdout and writes SARIF to a new file. Both
+reports come from the same audit or comparison. The sidecar needs an
+existing parent directory and is never overwritten. A sidecar write
+error exits 2 before Gutter writes JSON to stdout.
+
+```sh
+.venv/bin/gutter --corpus --summary --sarif-out gutter-diff.sarif \
+  --baseline-corpus tests/fixtures/corpus-baseline/manifest.json \
+  tests/fixtures/corpus/manifest.json > gutter-diff.json
+```
+
 The corpus example reports one finding: the link in `intro.xml` still
 points to `sync-clock` in `chapters/setup.xml`, but that anchor is now
 named `clock-sync`. The installation link and the link back to the index
@@ -212,8 +224,9 @@ ls "$work/artifacts"
 The candidate exits 1. Use the `repaired` manifest instead and a new
 artifact directory to get exit 0, even though the old issue persists.
 A CI job should save the artifact directory even on a nonzero exit.
-Use read-only snapshots for a run: the example invokes the CLI once per
-format. It needs a fresh artifact directory and does not upload data.
+Use read-only snapshots during the comparison. The example invokes Gutter
+once for both formats, so they describe the same loaded documents. It
+needs a fresh artifact directory and does not upload data.
 
 To exercise the same workflow at the 32-document manifest limit, pass
 `--stress` to the generator and use a fresh output directory. This adds
@@ -223,7 +236,8 @@ short summary lists eight affected documents, while JSON and SARIF keep
 all occurrences. The repaired revision exits 0 without hiding the
 pre-existing findings. Reversing the order in either manifest does not
 change any report bytes. Time the full shell command if measuring the
-gate: it runs two CLI processes and is not a single stylesheet timing.
+gate: it includes reading, the stylesheet, rendering, and saving both
+artifacts.
 
 ### Check named DocBook links
 

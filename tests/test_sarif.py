@@ -108,6 +108,10 @@ class CorpusSarif(unittest.TestCase):
         self.write_files({"a.xml": '<para/>'})
         cases = (
             (("--sarif", str(self.docs / "a.xml")), "--sarif requires a corpus audit"),
+            (("--sarif-out", "report.sarif", str(self.docs / "a.xml")),
+             "--sarif-out requires a corpus audit"),
+            (("--corpus", "--sarif", "--sarif-out", "report.sarif", str(self.manifest)),
+             "not allowed with argument --sarif"),
             (("--sarif", "--corpus", "--source-lines", str(self.manifest)), "--sarif supplies its own source locations"),
             (("--sarif", "--corpus", "--locations", str(self.manifest)), "--sarif supplies its own source locations"),
         )
@@ -117,6 +121,7 @@ class CorpusSarif(unittest.TestCase):
                 self.assertEqual(completed.returncode, 2)
                 self.assertIn(diagnostic, completed.stderr)
                 self.assertEqual(completed.stdout, "")
+                self.assertFalse((self.root / "report.sarif").exists())
 
     def compare(self, baseline, *args):
         return self.audit("--baseline-corpus", str(baseline), "--summary", *args)
@@ -192,6 +197,33 @@ class CorpusSarif(unittest.TestCase):
         self.assertEqual([v["baselineState"] for v in json.loads(grown.stdout)["runs"][0]["results"]],
                          ["new", "unchanged", "unchanged"])
 
+    def test_same_snapshot_output_matches_both_standalone_reports(self):
+        old = self.baseline({
+            "guide.xml": '<anchor xml:id="duplicate"/>' * 3 + '\n<xref linkend="fixed"/>',
+        })
+        self.write_files({
+            "guide.xml": '<anchor xml:id="duplicate"/>' * 2 + '\n<xref linkend="new"/>',
+            "new chapter.xml": '\n<xref linkend="another"/>',
+        })
+        sidecar = self.root / "local results.sarif"
+        expected_json = self.compare(old, "--source-lines")
+        expected_sarif = self.compare(old, "--sarif")
+        actual = self.compare(old, "--sarif-out", str(sidecar))
+        self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
+                         (expected_json.returncode, expected_json.stdout, expected_json.stderr))
+        self.assertEqual(sidecar.read_bytes(), expected_sarif.stdout.encode("utf-8"))
+
+    def test_sidecar_refuses_overwrite_without_partial_native_stdout(self):
+        self.write_files({"guide.xml": '<xref linkend="missing"/>'})
+        sidecar = self.root / "held.sarif"
+        sidecar.write_bytes(b"preserve this")
+        entries = set(self.root.iterdir())
+        actual = self.audit("--sarif-out", str(sidecar))
+        self.assertEqual((actual.returncode, actual.stdout), (2, ""))
+        self.assertIn("already exists", actual.stderr)
+        self.assertEqual(sidecar.read_bytes(), b"preserve this")
+        self.assertEqual(set(self.root.iterdir()), entries)
+
     def test_invalid_baseline_produces_no_partial_sarif(self):
         old = self.baseline({"guide.xml": '<para/>'})
         self.write_files({"guide.xml": '<xref linkend="broken"/>'})
@@ -199,6 +231,10 @@ class CorpusSarif(unittest.TestCase):
         result = self.compare(old, "--sarif")
         self.assertEqual((result.returncode, result.stdout), (2, ""))
         self.assertIn("baseline corpus:", result.stderr)
+        sidecar = self.root / "unwritten.sarif"
+        combined = self.compare(old, "--sarif-out", str(sidecar))
+        self.assertEqual((combined.returncode, combined.stdout), (2, ""))
+        self.assertFalse(sidecar.exists())
 
 
 if __name__ == "__main__":

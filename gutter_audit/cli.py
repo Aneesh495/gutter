@@ -3,9 +3,11 @@ import argparse
 from bisect import bisect_left
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import stat
 import sys
+from tempfile import NamedTemporaryFile
 from xml.parsers import expat
 
 from saxonche import PySaxonApiError, PySaxonProcessor
@@ -326,6 +328,33 @@ def emit_report(rendered, result, input_name, summary, *, sarif=False):
     return int(bool(affected))
 
 
+def write_sarif_sidecar(path, rendered):
+    """Publish a complete file without replacing an existing destination."""
+    staged = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                dir=path.parent, prefix=".gutter-", delete=False) as handle:
+            staged = Path(handle.name)
+            handle.write(rendered + "\n")
+        os.link(staged, path)
+    except FileExistsError as error:
+        raise ValueError(f"SARIF output {str(path)!r} already exists") from error
+    except OSError as error:
+        raise ValueError(f"could not save SARIF output {str(path)!r}: {error.strerror}") from error
+    finally:
+        if staged is not None:
+            staged.unlink()
+
+
+def remove_sarif_state(result):
+    """Keep the native format unchanged after the SARIF adapter has read it."""
+    if result["kind"] == "corpus-comparison":
+        for entry in result["documents"]:
+            for group in ("introduced", "persisting"):
+                for finding in entry["report"][group]:
+                    finding.pop("baseline-state", None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -335,7 +364,10 @@ def main():
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
     parser.add_argument("--source-lines", action="store_true",
                         help="include exact element paths and 1-based source lines")
-    parser.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0 for a corpus audit or comparison")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0 for a corpus audit or comparison")
+    output.add_argument("--sarif-out", type=Path,
+                        help="save a new SARIF file while emitting line-aware corpus JSON to stdout")
     parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
@@ -345,19 +377,23 @@ def main():
         parser.error("--sarif requires a corpus audit or comparison")
     if args.sarif and (args.locations or args.source_lines):
         parser.error("--sarif supplies its own source locations")
-    locations = args.locations or args.source_lines or args.sarif
+    if args.sarif_out is not None and not args.corpus:
+        parser.error("--sarif-out requires a corpus audit or comparison")
+    wants_sarif = args.sarif or args.sarif_out is not None
+    source_lines = args.source_lines or wants_sarif
+    locations = args.locations or source_lines
     try:
         if args.corpus:
             if args.baseline_corpus is not None:
                 current = read_corpus_revision(args.input, "current")
                 baseline = read_corpus_revision(args.baseline_corpus, "baseline")
                 report, result = compare_corpora(
-                    current, baseline, locations, baseline_state=args.sarif)
+                    current, baseline, locations, baseline_state=wants_sarif)
             else:
                 current = read_corpus(args.input)
                 baseline = None
                 report, result = audit_corpus(current, locations)
-            if args.source_lines or args.sarif:
+            if source_lines:
                 add_corpus_source_lines(result, current, baseline)
         else:
             current = read_revision(args.input, "current")
@@ -367,6 +403,11 @@ def main():
                 add_source_lines(result, current, baseline)
         if args.sarif:
             report = render_sarif(result)
+        elif args.sarif_out is not None:
+            sarif_report = render_sarif(result)
+            remove_sarif_state(result)
+            report = json.dumps(result, ensure_ascii=False, indent=2)
+            write_sarif_sidecar(args.sarif_out, sarif_report)
         elif args.source_lines:
             report = json.dumps(result, ensure_ascii=False, indent=2)
     except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
