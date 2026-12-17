@@ -1,0 +1,8 @@
+<article xmlns="http://docbook.org/ns/docbook"
+         xmlns:xl="http://www.w3.org/1999/xlink" xml:id="intro">
+  <title>Collector manual</title>
+  <para>
+    Start with <link xl:href="chapters/setup.xml#install">installation</link>,
+    then <link xl:href="chapters/setup.xml#sync-clock">sync the clock</link>.
+  </para>
+</article>

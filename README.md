@@ -19,6 +19,8 @@ python3 -m venv .venv
 .venv/bin/python gutter.py --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python gutter.py --locations --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python gutter.py --locations --corpus tests/fixtures/corpus/manifest.json
+.venv/bin/python gutter.py --locations --corpus \
+  --baseline-corpus tests/fixtures/corpus-baseline/manifest.json tests/fixtures/corpus/manifest.json
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
@@ -53,13 +55,23 @@ across those files.
 The format-3 report contains a `documents` array sorted by relative path.
 Each entry has a `path` and the usual single-document `report`; pass
 `--locations` for exact element paths. Exit 1 means at least one file has
-findings. Invalid input exits 2 without a partial report. Corpus-level
-baseline comparison is not supported yet.
+findings. Invalid input exits 2 without a partial report.
+
+Add `--baseline-corpus OLD_MANIFEST` to compare two independently validated
+corpora. Only newly introduced findings cause exit 1. Format 4 lists the
+union of logical paths in sorted order, each marked `added`, `retained`, or
+`removed`. Each path has its own comparison report: introduced and
+persisting locations point into the current file; resolved locations point
+into the baseline. A rename is a removal and an addition, not a fuzzy match.
+A finding is matched only within the same source path, and cross-file
+findings must also have the same target path.
 
 The corpus example reports one finding: the link in `intro.xml` still
 points to `sync-clock` in `chapters/setup.xml`, but that anchor is now
 named `clock-sync`. The installation link and the link back to the index
-both pass.
+both pass. Comparing the example with its baseline shows that the broken
+link was introduced by the anchor rename, even though `intro.xml` itself
+is byte-identical in both revisions.
 
 For example, a simple XLink `xlink:href="../shared/setup.xml#clock"`
 from `chapters/start.xml` checks `shared/setup.xml` for exactly one
