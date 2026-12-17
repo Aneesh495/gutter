@@ -2,3 +2,4 @@ include gutter.py requirements.txt
 include docs/design.md
 include tools/verify_distribution.py
 recursive-include tests *.py *.xml *.json
+include tools/ci-lock.txt tools/verify_ci.sh
