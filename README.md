@@ -17,6 +17,7 @@ python3 -m venv .venv
 .venv/bin/python gutter.py tests/fixtures/manual.xml
 .venv/bin/python gutter.py --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python gutter.py --locations --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
+.venv/bin/python gutter.py --corpus tests/fixtures/set.json
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
@@ -37,3 +38,20 @@ are not line numbers or cross-revision IDs. Default JSON remains format 1.
 
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded.
+
+### Audit an explicit set of files
+
+Pass `--corpus` with a UTF-8 JSON manifest such as
+`{"documents": ["intro.xml", "chapters/setup.xml"]}`. Entries must be unique
+regular files under the manifest's directory, named with relative paths
+and forward slashes, without empty, dot, or parent components. Aliases
+for the same file and links outside the manifest directory are rejected.
+The manifest is limited to 64 KiB and 32 files, with at most 32 MiB of XML
+across those files.
+
+The format-3 report contains a `documents` array sorted by relative path.
+Each entry has a `path` and the usual single-document `report`; pass
+`--locations` for exact element paths. Exit 1 means at least one file has
+findings. Invalid input exits 2 without a partial report. Each document
+is still checked independently: cross-file links and corpus-level
+baseline comparison are not supported yet.
