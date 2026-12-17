@@ -11,8 +11,14 @@ XSLT so they can be reused by future two-revision and corpus operations.
 At this stage, identity is local to one XML document. Index DocBook elements
 with `xml:id`; each DocBook `xref` or `link` with `linkend` must resolve to
 exactly one indexed target. Non-DocBook elements do not establish anchors or
-links. Same-document URI fragments in `xlink:href` and other DocBook reference
-attributes are not in scope yet. Duplicate IDs are always findings even if
+links. Simple XLink references on DocBook elements may also point to a
+bare fragment, such as `xlink:href="#setup"`. The fragment must be a
+nonempty XML NCName with no whitespace. If both attributes appear,
+existing `linkend` handling takes precedence; the XLink isn't counted
+again. References with an explicit nonempty `xml:base` on the element
+or its ancestors, extended XLink endpoints, percent-encoded fragments,
+XPointer expressions, and other-file URLs are not audited yet. No URL
+or fragment is passed to a resolver. Duplicate IDs are always findings even if
 nothing refers to them. Sources are labeled by the nearest DocBook ancestor
 or self with an ID. Anchor-level findings are sorted by ID; link-level
 findings preserve document order.
@@ -45,8 +51,8 @@ current tree, while resolved diagnostics keep the baseline location.
 No path is executed by the auditor and it makes no claim about an
 editor's line numbering. Format 1 remains the default.
 
-Next: add local URI-fragment references or corpus-aware resolution while
-preserving source document context without making XML link targets perform I/O.
+Next: add corpus-aware resolution while preserving source document
+context without making XML link targets perform I/O.
 
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;
