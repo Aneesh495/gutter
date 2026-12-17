@@ -30,6 +30,7 @@ python3 -m venv .venv
 .venv/bin/python gutter.py tests/fixtures/manual.xml
 .venv/bin/python gutter.py --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python gutter.py --locations --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
+.venv/bin/python gutter.py --source-lines --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python gutter.py --locations --corpus tests/fixtures/corpus/manifest.json
 .venv/bin/python gutter.py --locations --corpus \
   --baseline-corpus tests/fixtures/corpus-baseline/manifest.json tests/fixtures/corpus/manifest.json
@@ -50,6 +51,14 @@ document. A bad link has one path; duplicate anchors list every declaration
 in document order. In comparisons, introduced and persisting paths point
 into the current file; resolved paths point into the baseline. These paths
 are not line numbers or cross-revision IDs. Default JSON remains format 1.
+
+For a standalone manual or single-file baseline comparison, use
+`--source-lines` to opt into format 5. Each finding includes `locations`
+and a parallel `lines` array containing the 1-based line of each
+element's opening `<`, even if the rest of its tag spans multiple lines.
+Resolved findings still point to the baseline, and duplicate anchors
+still list all declarations. This option does not change which findings
+are reported or the exit code. It is not available in corpus mode.
 
 A DocBook [`xref`](https://tdg.docbook.org/tdg/5.2/xref.html) can use
 `endterm` to borrow its visible text from a second anchor in the source
