@@ -5,7 +5,9 @@ show what a manual revision broke and where to fix it, even when the affected
 paragraph was not edited.
 
 Gutter audits local DocBook 5 links, including missing targets, duplicate
-anchors, and links with ambiguous targets. Compare a baseline and a current
+anchors, and links with ambiguous targets. It checks `linkend` on
+`xref` and `link`, and plain same-file XLink fragments such as
+`xlink:href="#setup"`. It never opens link targets. Compare a baseline and a current
 manual to fail only for findings introduced by the revision. Gutter does
 not yet resolve links across files or validate the whole DocBook grammar.
 
