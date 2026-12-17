@@ -1,0 +1,6 @@
+# Python 3.12 on Linux x86-64 and macOS arm64.
+# Hashes are for the published PyPI wheels (not source distributions).
+setuptools==80.9.0 --hash=sha256:062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922
+wheel==0.45.1 --hash=sha256:708e7481cc80179af0e556bbf0cc00b8444c7321e2700b8d8580231d13017248
+saxonche==12.10.0 --hash=sha256:165608647c7d9a00c4cfcb66c61f9a07c98edc6fbcc45f6908eb7b27ed917538 \
+    --hash=sha256:fbd25a5408bf56778369bfe18a3650a61d85f5375f6fba6a72f7442d3c1cba6c

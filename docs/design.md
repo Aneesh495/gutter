@@ -110,3 +110,24 @@ before running the offline check:
 python -m pip download -r requirements.txt -d wheelhouse
 python tools/verify_distribution.py --wheelhouse wheelhouse
 ```
+
+## Runner checks
+
+`Verify Gutter` exercises Python 3.12 on Linux x86-64 and macOS arm64.
+Both jobs download only wheels pinned by SHA-256 in `tools/ci-lock.txt`.
+They then run the same local command, which installs from that directory,
+runs the regression suite, and builds and smoke-tests the distribution
+without a package index. No repository credentials or publishing steps
+are involved.
+
+To reproduce the entire job on either CI platform:
+
+```sh
+python -m pip download --only-binary=:all: --no-deps --require-hashes \
+  -r tools/ci-lock.txt -d wheelhouse
+bash tools/verify_ci.sh wheelhouse
+```
+
+The CI lock is specific to those runner architectures and Python 3.12.
+For other supported Python/platform combinations, use the ordinary
+checkout or install instructions rather than this lock.

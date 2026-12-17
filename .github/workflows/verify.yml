@@ -1,0 +1,36 @@
+name: Verify Gutter
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - name: Download locked verification wheels
+        shell: bash
+        run: |
+          python -I -m pip --isolated --disable-pip-version-check download \
+            --timeout 60 --retries 3 --only-binary=:all: --no-deps --require-hashes \
+            --dest "$RUNNER_TEMP/gutter-wheelhouse" -r tools/ci-lock.txt
+      - name: Test the checkout and offline-installed CLI
+        shell: bash
+        run: bash tools/verify_ci.sh "$RUNNER_TEMP/gutter-wheelhouse"
