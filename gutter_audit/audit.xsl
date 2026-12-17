@@ -10,6 +10,8 @@
   <xsl:param name="baseline" as="document-node()?" select="()"/>
   <xsl:param name="corpus" as="map(xs:string, document-node())" select="map {}"/>
   <xsl:param name="baseline-corpus" as="map(xs:string, document-node())" select="map {}"/>
+  <xsl:param name="document-names" as="map(xs:string, xs:string)" select="map {}"/>
+  <xsl:param name="baseline-document-names" as="map(xs:string, xs:string)" select="map {}"/>
   <xsl:param name="source-path" as="xs:string?" select="()"/>
   <xsl:param name="include-locations" as="xs:boolean" select="false()"/>
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
@@ -101,16 +103,40 @@
     </xsl:for-each>
   </xsl:function>
 
+  <xsl:function name="g:named-reference" as="map(*)?">
+    <xsl:param name="link" as="element(db:olink)"/>
+    <xsl:param name="names" as="map(xs:string, xs:string)"/>
+    <xsl:variable name="name" select="string($link/@targetdoc)"/>
+    <xsl:variable name="target" select="string($link/@targetptr)"/>
+    <!-- Our convention is an exact logical name and a bare xml:id. No URI resolver. -->
+    <xsl:if test="$name ne '' and string-length($name) le 1024 and not(matches($name, '[^!-~]'))
+      and not(contains($name, '#')) and not(matches($target, '\s'))
+      and $target castable as xs:NCName">
+      <xsl:sequence select="map {
+        'node': $link, 'target': $target, 'target-document': $name, 'target-path': $names($name)
+      }"/>
+    </xsl:if>
+  </xsl:function>
+
   <xsl:function name="g:audit" as="map(*)">
     <xsl:param name="document" as="document-node()"/>
     <xsl:param name="corpus" as="map(xs:string, document-node())"/>
     <xsl:param name="source-path" as="xs:string?"/>
+    <xsl:param name="names" as="map(xs:string, xs:string)"/>
     <xsl:variable name="anchors" select="$document//db:*[@xml:id]"/>
+    <xsl:variable name="named-links" select="if (map:size($names) gt 0)
+      then $document//db:olink[@targetdoc and @targetptr]
+        [not(@xlink:href or @linkend or @localinfo or @type)]
+        [not(ancestor-or-self::*[@xml:base ne ''])]
+      else ()"/>
     <xsl:variable name="links" as="map(*)*">
       <xsl:for-each select="$document//db:xref[@linkend] | $document//db:link[@linkend] |
-                             $document//db:*[not(@linkend)][@xlink:href]">
+                             $document//db:*[not(@linkend)][@xlink:href] | $named-links">
         <xsl:variable name="local" select="if (@linkend) then string(@linkend) else g:bare-fragment(.)"/>
         <xsl:choose>
+          <xsl:when test="self::db:olink and not(@xlink:href)">
+            <xsl:sequence select="g:named-reference(., $names)"/>
+          </xsl:when>
           <xsl:when test="exists($local)">
             <xsl:sequence select="map {'node': ., 'target': $local}"/>
           </xsl:when>
@@ -135,17 +161,22 @@
         <xsl:variable name="node" select="?node"/>
         <xsl:variable name="target" select="?target"/>
         <xsl:variable name="path" select="?target-path"/>
-        <xsl:variable name="target-document" select="if (exists($path)) then $corpus($path) else $document"/>
+        <xsl:variable name="name" select="?target-document"/>
+        <xsl:variable name="target-document" select="if (exists($path)) then $corpus($path)
+          else if (exists($name)) then () else $document"/>
         <xsl:variable name="matches" select="if (exists($target-document))
           then count(key('anchors', $target, $target-document)) else 0"/>
         <xsl:if test="$matches ne 1">
           <xsl:variable name="finding" select="map {
-            'code': if (empty($target-document)) then 'unlisted-document'
+            'code': if (exists($name) and empty($path)) then 'unmapped-document-name'
+                    else if (empty($target-document)) then 'unlisted-document'
                     else if ($matches eq 0) then 'missing-target' else 'ambiguous-target',
             'target': $target, 'source': $node/ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
           }"/>
-          <xsl:sequence select="g:locate(if (exists($path))
-            then map:put($finding, 'target-path', $path) else $finding, $node)"/>
+          <xsl:variable name="with-path" select="if (exists($path))
+            then map:put($finding, 'target-path', $path) else $finding"/>
+          <xsl:sequence select="g:locate(if (exists($name))
+            then map:put($with-path, 'target-document', $name) else $with-path, $node)"/>
         </xsl:if>
       </xsl:for-each>
       <!-- An xref's endterm is local text, not a second navigation destination. -->
@@ -170,7 +201,7 @@
   <xsl:function name="g:identity" as="xs:string">
     <xsl:param name="finding" as="map(*)"/>
     <xsl:sequence select="serialize(
-      [$finding?code, $finding?target, $finding?source, $finding?target-path],
+      [$finding?code, $finding?target, $finding?source, $finding?target-path, $finding?target-document],
       map { 'method': 'json' }
     )"/>
   </xsl:function>
@@ -234,8 +265,8 @@
         <xsl:variable name="path" select="."/>
         <xsl:variable name="baseline-file" select="$baseline-corpus($path)"/>
         <xsl:variable name="current-file" select="$corpus($path)"/>
-        <xsl:variable name="old" select="$baseline-file ! g:audit(., $baseline-corpus, $path)?findings?*"/>
-        <xsl:variable name="new" select="$current-file ! g:audit(., $corpus, $path)?findings?*"/>
+        <xsl:variable name="old" select="$baseline-file ! g:audit(., $baseline-corpus, $path, $baseline-document-names)?findings?*"/>
+        <xsl:variable name="new" select="$current-file ! g:audit(., $corpus, $path, $document-names)?findings?*"/>
         <xsl:sequence select="map {
           'path': $path,
           'state': if (empty($baseline-file)) then 'added' else if (empty($current-file)) then 'removed' else 'retained',
@@ -247,9 +278,9 @@
   </xsl:template>
 
   <xsl:template match="/">
-    <xsl:variable name="current" select="g:audit(., $corpus, $source-path)"/>
+    <xsl:variable name="current" select="g:audit(., $corpus, $source-path, $document-names)"/>
     <xsl:sequence select="if (exists($baseline))
-      then g:compare(g:audit($baseline, map {}, ())?findings?*, $current?findings?*)
+      then g:compare(g:audit($baseline, map {}, (), map {})?findings?*, $current?findings?*)
       else $current"/>
   </xsl:template>
 </xsl:stylesheet>

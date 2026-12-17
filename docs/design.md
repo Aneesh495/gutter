@@ -87,8 +87,18 @@ broken link pass. Format 3 contains per-file reports; only cross-file
 diagnostics add a target path. Their optional locations still point at the
 source link. Single-document JSON and comparison signatures do not change.
 
-Corpus comparison (format 4) takes two distinct maps. Each revision uses
-its own manifest root, input budget and anchor index. The stylesheet walks
+An optional `document-names` map is an explicit second lookup, not another
+source of files. The CLI validates every value against the listed paths.
+XSLT interprets an eligible DocBook `olink` using a literal key in this map,
+then the existing path-to-document map and that document's anchor key.
+Neither relative path normalization nor a catalog participates. Names are
+not reported as corpus entries: canonical source paths remain document
+identities. Diagnostic identity includes both the original name and the
+mapped path when known, so rebinding an unchanged source link to a different
+broken target reports one resolved and one introduced occurrence.
+
+Corpus comparison (format 4) takes independent document and name maps. Each
+revision uses its own manifest root, input budget, bindings and anchor index. The stylesheet walks
 the sorted union of logical paths and runs the same occurrence comparison
 per source file. Cross-file signatures also include the normalized target
 path, so identical fragment IDs in two target files cannot cancel out.

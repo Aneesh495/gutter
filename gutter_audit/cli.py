@@ -14,6 +14,8 @@ ROOTS = {"http://docbook.org/ns/docbook " + name for name in ("book", "article")
 MAX_BYTES = 32 * 1024 * 1024
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_DOCUMENTS = 32
+MAX_DOCUMENT_NAMES = 128
+MAX_DOCUMENT_NAME_LENGTH = 1024
 SUMMARY_LIMIT = 8
 
 
@@ -65,6 +67,23 @@ def unique_fields(items):
     return result
 
 
+def document_names(config, paths):
+    if "document-names" not in config:
+        return {}
+    names = config["document-names"]
+    if not isinstance(names, dict):
+        raise ValueError("document-names must be an object mapping names to listed paths")
+    if not 1 <= len(names) <= MAX_DOCUMENT_NAMES:
+        raise ValueError(f"document-names must list 1 to {MAX_DOCUMENT_NAMES} names")
+    for name, target in names.items():
+        if (not 1 <= len(name) <= MAX_DOCUMENT_NAME_LENGTH or "#" in name
+                or not all("!" <= char <= "~" for char in name)):
+            raise ValueError(f"invalid document name {name!r}")
+        if not isinstance(target, str) or target not in paths:
+            raise ValueError(f"document name {name!r} must name a listed document path")
+    return names
+
+
 def document_paths(manifest):
     if not manifest.is_file():
         raise ValueError("manifest must be a regular file")
@@ -76,8 +95,9 @@ def document_paths(manifest):
         config = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_fields)
     except RecursionError as error:
         raise ValueError("manifest is nested too deeply") from error
-    if not isinstance(config, dict) or set(config) != {"documents"} or not isinstance(config["documents"], list):
-        raise ValueError("manifest must contain only a documents array")
+    if (not isinstance(config, dict) or set(config) - {"documents", "document-names"}
+            or not isinstance(config.get("documents"), list)):
+        raise ValueError("manifest must contain only a documents array and optional document-names")
     names = config["documents"]
     if not 1 <= len(names) <= MAX_DOCUMENTS:
         raise ValueError(f"manifest must list 1 to {MAX_DOCUMENTS} documents")
@@ -108,20 +128,21 @@ def document_paths(manifest):
             raise ValueError(f"document {name!r} names the same file as {identities[identity]!r}")
         identities[identity] = name
         paths[name] = path
-    return sorted(paths.items())
+    return sorted(paths.items()), document_names(config, paths)
 
 
 def read_corpus(manifest):
     remaining = MAX_BYTES
     documents = []
-    for name, path in document_paths(manifest):
+    paths, names = document_paths(manifest)
+    for name, path in paths:
         try:
             xml, size = read_docbook(path, remaining, corpus=True)
         except (ValueError, OSError, expat.ExpatError) as error:
             raise ValueError(f"document {name!r}: {error}") from error
         remaining -= size
         documents.append((name, xml))
-    return documents
+    return documents, names
 
 
 def read_corpus_revision(path, role):
@@ -131,9 +152,15 @@ def read_corpus_revision(path, role):
         raise ValueError(f"{role} corpus: {error}") from error
 
 
-def corpus_map(processor, documents):
-    sources = {name: processor.parse_xml(xml_text=xml) for name, xml in documents}
-    return sources, processor.make_map2(sources, encoding="UTF-8")
+def bind_corpus(processor, executable, revision, *, prefix=""):
+    documents, names = revision
+    sources = {path: processor.parse_xml(xml_text=xml) for path, xml in documents}
+    executable.set_parameter(prefix + "corpus", processor.make_map2(sources, encoding="UTF-8"))
+    if names:
+        paths = {name: processor.make_string_value(path) for name, path in names.items()}
+        executable.set_parameter(
+            prefix + "document-names", processor.make_map2(paths, encoding="UTF-8"))
+    return sources
 
 
 def compile_audit(processor, locations):
@@ -149,8 +176,7 @@ def audit_corpus(documents, locations):
     entries = []
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, locations)
-        sources, corpus = corpus_map(processor, documents)
-        executable.set_parameter("corpus", corpus)
+        sources = bind_corpus(processor, executable, documents)
         for name, source in sources.items():
             executable.set_parameter("source-path", processor.make_string_value(name))
             result = json.loads(executable.transform_to_string(xdm_node=source))
@@ -162,10 +188,8 @@ def audit_corpus(documents, locations):
 def compare_corpora(current, baseline, locations):
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, locations)
-        _, current_map = corpus_map(processor, current)
-        _, baseline_map = corpus_map(processor, baseline)
-        executable.set_parameter("corpus", current_map)
-        executable.set_parameter("baseline-corpus", baseline_map)
+        bind_corpus(processor, executable, current)
+        bind_corpus(processor, executable, baseline, prefix="baseline-")
         report = executable.call_template_returning_string("compare-corpora")
     return report, json.loads(report)
 

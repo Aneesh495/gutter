@@ -92,8 +92,9 @@ without the flag, so a build can capture JSON without hiding the summary:
 Pass `--corpus` with a UTF-8 JSON manifest such as
 `{"documents": ["intro.xml", "chapters/setup.xml"]}`. Entries must be unique
 regular files under the manifest's directory, named with relative paths
-and forward slashes, without empty, dot, or parent components. Aliases
-for the same file and links outside the manifest directory are rejected.
+and forward slashes, without empty, dot, or parent components. Listing the
+same file through multiple filesystem paths, or listing a path outside the
+manifest directory, is rejected.
 The manifest is limited to 64 KiB and 32 files, with at most 32 MiB of XML
 across those files.
 
@@ -109,7 +110,7 @@ union of logical paths in sorted order, each marked `added`, `retained`, or
 persisting locations point into the current file; resolved locations point
 into the baseline. A rename is a removal and an addition, not a fuzzy match.
 A finding is matched only within the same source path, and cross-file
-findings must also have the same target path.
+findings must also have the same target path and, for named links, the same document name.
 
 The corpus example reports one finding: the link in `intro.xml` still
 points to `sync-clock` in `chapters/setup.xml`, but that anchor is now
@@ -134,3 +135,32 @@ are skipped, even if later components go back in. Absolute paths, schemes,
 queries, percent encoding, whitespace, extended XLink, explicit nonempty
 `xml:base`, and non-NCName fragments are outside the check. Single-file
 mode still ignores links to other files.
+
+
+### Check named DocBook links
+
+Opt in by mapping document names to paths that are already in `documents`:
+
+```json
+{
+  "documents": ["intro.xml", "chapters/setup.xml"],
+  "document-names": {"setup": "chapters/setup.xml"}
+}
+```
+
+`<olink targetdoc="setup" targetptr="clock-sync">Clock setup</olink>` checks
+for one `clock-sync` anchor in `chapters/setup.xml`. An unknown name reports
+`unmapped-document-name`; a known name with a bad anchor uses
+`missing-target` or `ambiguous-target`. These findings add the literal
+`target-document` name and include `target-path` when it is mapped. Each
+comparison revision uses its own bindings.
+
+The [DocBook reference](https://tdg.docbook.org/tdg/5.2/olink.html)
+leaves pointer interpretation to the application. Gutter supports only
+explicit `olink` elements with an exact name and a bare XML ID. It does
+not apply this rule to XLink role syntax, explicit base overrides, or
+elements with custom `type` or `localinfo`. When the mapping is absent,
+the named-link check is off. A mapping can hold up to 128 unique,
+case-sensitive names of 1–1,024 visible ASCII characters, excluding
+`#`. Neither a URI-shaped name nor a filename is looked up on disk or
+over the network. Several names can point to one listed path.

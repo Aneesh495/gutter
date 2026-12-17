@@ -1,0 +1,4 @@
+{
+  "documents": ["intro.xml", "guide.xml"],
+  "document-names": {"setup": "guide.xml"}
+}

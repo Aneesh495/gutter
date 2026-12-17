@@ -121,6 +121,73 @@ class Corpus(unittest.TestCase):
             {"code": "unlisted-document", "target-path": "not-present.xml", "target": "x", "source": "here"},
         ])
 
+    def test_named_olinks_use_only_explicit_manifest_bindings(self):
+        self.put("a.xml", '<para xml:id="source">'
+                 '<olink targetdoc="guide" targetptr="clock">valid</olink>'
+                 '<olink targetdoc="urn:manual:guide" targetptr="clock">second name</olink>'
+                 '<olink targetdoc="guide" targetptr="removed">missing anchor</olink>'
+                 '<olink targetdoc="guide" targetptr="duplicated">multiple anchors</olink>'
+                 '<olink targetdoc="Guide" targetptr="clock">not a filename or root ID lookup</olink>'
+                 '<olink targetdoc="https://example.invalid/guide" targetptr="clock">no fetch</olink>'
+                 '<olink targetdoc="guide" targetptr="xpointer(foo)">different convention</olink>'
+                 '<olink targetdoc="guide">no bare pointer</olink>'
+                 '<olink targetdoc="guide" targetptr=" clock ">no whitespace folding</olink>'
+                 '<olink targetdoc="guide" targetptr="clock" localinfo="alternate">custom</olink>'
+                 '<link xl:href="chapters/guide.xml#clock">still a relative reference</link></para>')
+        self.put("chapters/guide.xml", '<anchor xml:id="clock"/><anchor xml:id="Guide"/>'
+                 '<anchor xml:id="duplicated"/><anchor xml:id="duplicated"/>')
+        (self.root / "Guide.xml").write_text(
+            article('<anchor xml:id="clock"/>').replace('<article ', '<article xml:id="Guide" '),
+            encoding="utf-8",
+        )
+        documents = ["a.xml", "chapters/guide.xml", "Guide.xml"]
+        aliases = {"guide": "chapters/guide.xml", "urn:manual:guide": "chapters/guide.xml"}
+        def audit(docs, names):
+            return self.run_manifest(json.dumps({"documents": docs, "document-names": names}),
+                                     "--locations")
+        result = audit(documents, aliases)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stdout, audit(documents[::-1], dict(reversed(list(aliases.items())))).stdout)
+        entries = {entry["path"]: entry["report"] for entry in json.loads(result.stdout)["documents"]}
+        report = entries["a.xml"]
+        self.assertEqual(report["references"], 7)
+        self.assertEqual([(f["code"], f["target-document"], f.get("target-path"), f["target"])
+                          for f in report["findings"]],
+                         [("missing-target", "guide", "chapters/guide.xml", "removed"),
+                          ("ambiguous-target", "guide", "chapters/guide.xml", "duplicated"),
+                          ("unmapped-document-name", "Guide", None, "clock"),
+                          ("unmapped-document-name", "https://example.invalid/guide", None, "clock")])
+        for index, finding in enumerate(report["findings"], 3):
+            self.assertEqual(finding["source"], "source")
+            self.assertTrue(finding["locations"][0].endswith(f"}}olink[{index}]"))
+        unnamed = self.run_manifest(json.dumps({"documents": documents}))
+        first = next(entry["report"] for entry in json.loads(unnamed.stdout)["documents"]
+                     if entry["path"] == "a.xml")
+        self.assertEqual((first["references"], first["findings"]), (1, []))
+
+    def test_document_names_cannot_add_inputs_or_override_bindings(self):
+        self.put("a.xml", "")
+        (self.root / "never-read.xml").write_text("not XML", encoding="utf-8")
+        for names, message in (
+            ([], "document-names must be an object"),
+            ({}, "document-names must list 1 to 128 names"),
+            ({f"name-{i}": "a.xml" for i in range(129)}, "document-names must list 1 to 128 names"),
+            ({"": "a.xml"}, "invalid document name"),
+            ({"bad name": "a.xml"}, "invalid document name"),
+            ({"bad#name": "a.xml"}, "invalid document name"),
+            ({"a" * 1025: "a.xml"}, "invalid document name"),
+            ({"manual": 12}, "must name a listed document path"),
+            ({"manual": "never-read.xml"}, "must name a listed document path"),
+            ({"manual": "../outside.xml"}, "must name a listed document path"),
+        ):
+            with self.subTest(message=message, value_type=type(names).__name__):
+                self.assert_input_error(self.run_manifest(
+                    json.dumps({"documents": ["a.xml"], "document-names": names})), message)
+        self.assert_input_error(self.run_manifest(
+            '{"documents":["a.xml"],"document-names":{"one":"a.xml","one":"a.xml"}}'),
+            "duplicate manifest field")
+
     def test_reports_nothing_partial_if_one_file_is_invalid(self):
         self.put("a.xml", '<xref linkend="missing"/>')
         (self.root / "z.xml").write_text("<not-docbook/>", encoding="utf-8")

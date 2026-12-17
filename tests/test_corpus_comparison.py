@@ -92,6 +92,38 @@ class CorpusComparison(unittest.TestCase):
             self.assertTrue(finding["locations"][0].endswith(suffix), finding)
         self.assertEqual(by_path["other.xml"]["persisting"][0]["target"], "lost")
 
+    def test_named_olinks_compare_independent_bindings_and_occurrences(self):
+        for revision in (self.old, self.new):
+            extra = "other" if revision == self.new else "retired"
+            self.put(revision, "index.xml", '<para xml:id="p">'
+                     '<olink targetdoc="guide" targetptr="lost">rebinding</olink>'
+                     '<olink targetdoc="retained" targetptr="lost">unchanged</olink>'
+                     f'<olink targetdoc="{extra}" targetptr="lost">unmapped</olink>'
+                     '</para>')
+            self.put(revision, "left.xml", "")
+            self.put(revision, "right.xml", "")
+            (revision / "manifest.json").write_text(json.dumps({
+                "documents": ["right.xml", "left.xml", "index.xml"],
+                "document-names": {"guide": "left.xml" if revision == self.old else "right.xml",
+                                   "retained": "left.xml"},
+            }), encoding="utf-8")
+        result = self.compare("--locations")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        report = json.loads(result.stdout)["documents"][0]["report"]
+        for field, expected in (
+            ("introduced", [("guide", "right.xml"), ("other", None)]),
+            ("persisting", [("retained", "left.xml")]),
+            ("resolved", [("guide", "left.xml"), ("retired", None)]),
+        ):
+            self.assertEqual([(item["target-document"], item.get("target-path"))
+                              for item in report[field]], expected)
+        self.manifest(self.new, "index.xml", "left.xml", "right.xml")
+        removal = self.compare()
+        self.assertEqual(removal.returncode, 0, removal.stderr)
+        report = json.loads(removal.stdout)["documents"][0]["report"]
+        self.assertEqual(report["introduced"], [])
+        self.assertEqual(len(report["resolved"]), 3)
+
     def test_duplicate_growth_is_scoped_to_each_file(self):
         anchor = '<anchor xml:id="same"/>'
         for revision, a, b in ((self.old, 2, 3), (self.new, 3, 2)):
