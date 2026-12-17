@@ -215,6 +215,16 @@ A CI job should save the artifact directory even on a nonzero exit.
 Use read-only snapshots for a run: the example invokes the CLI once per
 format. It needs a fresh artifact directory and does not upload data.
 
+To exercise the same workflow at the 32-document manifest limit, pass
+`--stress` to the generator and use a fresh output directory. This adds
+18 station appendices with repeated, pre-existing findings. The broken
+revision reports 19 introduced, 1,729 persisting, and one resolved; the
+short summary lists eight affected documents, while JSON and SARIF keep
+all occurrences. The repaired revision exits 0 without hiding the
+pre-existing findings. Reversing the order in either manifest does not
+change any report bytes. Time the full shell command if measuring the
+gate: it runs two CLI processes and is not a single stylesheet timing.
+
 ### Check named DocBook links
 
 Opt in by mapping document names to paths that are already in `documents`:

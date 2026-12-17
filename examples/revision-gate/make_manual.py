@@ -1,4 +1,4 @@
-"""Generate a small, deterministic three-snapshot DocBook field manual."""
+"""Generate a deterministic three-snapshot DocBook field manual."""
 
 import argparse
 import json
@@ -24,7 +24,19 @@ def linked_chapter(name, previous):
     )
 
 
-def make_snapshot(root, revision):
+def station_appendix(number, link):
+    # Repeat one identity within this source to exercise occurrence matching.
+    checks = ('<para><xref linkend="legacy-gasket"/> for station servicing.</para>',) * 96
+    return document(
+        f"Station {number:02d} appendix",
+        f'<para xml:id="station-{number:02d}">Record the service visit.</para>',
+        f'<para><link xl:href="../service/setup.xml#{link}">Reset the clock</link>.</para>',
+        '<para><olink targetdoc="handoff" targetptr="handoff">Record the handoff</olink>.</para>',
+        *checks,
+    )
+
+
+def make_snapshot(root, revision, *, stress=False):
     root.mkdir(parents=True)
     target = "sync-clock" if revision == "baseline" else "clock-sync"
     link = "clock-sync" if revision == "repaired" else "sync-clock"
@@ -61,6 +73,9 @@ def make_snapshot(root, revision):
                  "startup", "logging", "retrieval", "packing"):
         pages[f"chapters/{name}.xml"] = linked_chapter(name, previous)
         previous = name
+    if stress:
+        for number in range(1, 19):
+            pages[f"appendices/station-{number:02d}.xml"] = station_appendix(number, link)
     for name, content in pages.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -78,10 +93,12 @@ def make_snapshot(root, revision):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new directory for the three snapshots")
+    parser.add_argument("--stress", action="store_true",
+                        help="use 32 documents and many repeated pre-existing findings")
     args = parser.parse_args()
     args.output.mkdir()
     for revision in ("baseline", "candidate", "repaired"):
-        make_snapshot(args.output / revision, revision)
+        make_snapshot(args.output / revision, revision, stress=args.stress)
 
 
 if __name__ == "__main__":
