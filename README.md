@@ -128,6 +128,27 @@ logical source file, not the linked-to file. For a removed source, the
 resolved lines still identify the old file; new findings point to the
 current source even if only the link target changed.
 
+### SARIF for annotation consumers
+
+To make a standalone corpus audit readable by SARIF consumers, select
+[SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html):
+
+```sh
+.venv/bin/gutter --corpus --sarif --summary tests/fixtures/corpus/manifest.json > gutter.sarif
+```
+
+Use the manifest's directory as the source root when configuring your
+viewer. SARIF contains relative, percent-encoded source paths and 1-based
+lines. A broken cross-file link points to the link, not its destination.
+Duplicate anchors produce one result, with later declarations listed as
+related locations. Rule IDs are the same diagnostic codes used by JSON.
+
+A clean audit emits a SARIF log with no results and exits 0. Findings
+exit 1, and invalid input exits 2 without a partial log. The optional
+summary stays on stderr. This flag supplies its own locations, cannot
+be combined with a baseline, and does not upload the log anywhere. Use
+the regular JSON report for revision comparisons.
+
 The corpus example reports one finding: the link in `intro.xml` still
 points to `sync-clock` in `chapters/setup.xml`, but that anchor is now
 named `clock-sync`. The installation link and the link back to the index
