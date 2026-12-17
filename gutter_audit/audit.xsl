@@ -14,6 +14,7 @@
   <xsl:param name="baseline-document-names" as="map(xs:string, xs:string)" select="map {}"/>
   <xsl:param name="source-path" as="xs:string?" select="()"/>
   <xsl:param name="include-locations" as="xs:boolean" select="false()"/>
+  <xsl:param name="include-baseline-state" as="xs:boolean" select="false()"/>
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
   <xsl:variable name="olink-role" as="xs:string" select="'http://docbook.org/xlink/role/olink'"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
@@ -256,9 +257,16 @@
     <xsl:variable name="marked" as="map(*)*">
       <xsl:for-each select="g:mark($new, g:counts($old))">
         <xsl:variable name="f" select="?finding"/>
-        <xsl:variable name="worse" select="$f?code eq 'duplicate-anchor' and
-          $f?count gt $old-duplicate-counts($f?target)"/>
-        <xsl:sequence select="map:put(., 'introduced', not(?matched) or $worse)"/>
+        <xsl:variable name="old-count" select="
+          if ($f?code eq 'duplicate-anchor') then $old-duplicate-counts($f?target) else ()"/>
+        <xsl:variable name="worse" select="$f?code eq 'duplicate-anchor' and $f?count gt $old-count"/>
+        <xsl:variable name="marked" select="map:put(., 'introduced', not(?matched) or $worse)"/>
+        <xsl:sequence select="if ($include-baseline-state) then
+          map:put($marked, 'finding', map:put($f, 'baseline-state',
+            if (not(?matched)) then 'new'
+            else if ($f?code eq 'duplicate-anchor' and $f?count ne $old-count) then 'updated'
+            else 'unchanged'))
+          else $marked"/>
       </xsl:for-each>
     </xsl:variable>
     <xsl:sequence select="map {
