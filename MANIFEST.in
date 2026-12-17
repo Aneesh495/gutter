@@ -3,3 +3,4 @@ include docs/design.md
 include tools/verify_distribution.py
 recursive-include tests *.py *.xml *.json
 include tools/ci-lock.txt tools/verify_ci.sh
+recursive-include examples/revision-gate *.py *.sh
