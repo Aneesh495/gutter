@@ -134,7 +134,13 @@ IDs, related declarations. A matched duplicate with a changed count is
 An `absent` result has baseline-only URI and line metadata, not a physical
 location that could be mistaken for a current annotation. Source URIs encode
 logical manifest paths, not host paths or link destinations. The adapter
-does not reopen any files.
+does not reopen any files. In paired output, the CLI renders SARIF from the
+annotated result, removes the adapter-only state from that result, and
+then serializes native JSON. Both formats share the same loaded buffers,
+matching pass and source-line projection. The direct sidecar is staged
+next to its destination and linked into place without overwriting an
+existing file. The shell example stages both outputs before keeping them
+as CI artifacts.
 
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;

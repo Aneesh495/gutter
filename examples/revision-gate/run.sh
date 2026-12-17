@@ -26,16 +26,10 @@ fail() {
     exit 2
 }
 
-native_status=0
-"$command" "${args[@]}" --summary --source-lines -- "$2" > "$json" 2> "$summary" || native_status=$?
-if [[ "$native_status" -gt 1 ]]; then
-    fail "Gutter: no reports saved (JSON comparison exited $native_status)."
-fi
-
-sarif_status=0
-"$command" "${args[@]}" --sarif -- "$2" > "$sarif" 2>> "$summary" || sarif_status=$?
-if [[ "$native_status" != "$sarif_status" ]]; then
-    fail "Gutter: no reports saved (JSON and SARIF comparisons disagreed: $native_status/$sarif_status)."
+status=0
+"$command" "${args[@]}" --summary "--sarif-out=$sarif" -- "$2" > "$json" 2> "$summary" || status=$?
+if [[ "$status" -gt 1 ]]; then
+    fail "Gutter: no reports saved (comparison exited $status)."
 fi
 if [[ ! -s "$json" || ! -s "$sarif" ]]; then
     fail 'Gutter: no reports saved (a comparison returned an empty report).'
@@ -47,4 +41,4 @@ if ! mv -- "$json" "$report_dir/changes.json" ||
     fail 'Gutter: could not store the report files.'
 fi
 cat -- "$summary" >&2
-exit "$native_status"
+exit "$status"
