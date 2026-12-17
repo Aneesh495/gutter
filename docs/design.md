@@ -79,6 +79,13 @@ findings. Removing a target file can still introduce a finding in an
 unchanged source file. The comparison never reparses input or loads a
 linked document.
 
+The optional human-readable stderr summary projects the same structured
+result used for the exit code. It lists locations by logical source file,
+counts every finding, bounds the per-file detail to eight documents, and
+does not render raw XML attribute values or XPath text. Stdout stays byte
+identical, including when a caller asks for locations. Input failures
+do not print any success or diagnostic summary.
+
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;
 Gutter is not intended to replace that check. The release workflow needs a

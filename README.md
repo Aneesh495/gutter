@@ -42,6 +42,22 @@ are not line numbers or cross-revision IDs. Default JSON remains format 1.
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded.
 
+### A compact summary for CI
+
+Pass `--summary` to print one headline and up to eight affected documents
+to stderr. The headline counts all findings; each listed document breaks
+down the findings by code. A comparison lists only files with introduced
+findings, while headline totals include persisting and resolved findings.
+Standalone audits list all files with findings. An invalid input still emits
+only the error. JSON output and exit codes are exactly the same with or
+without the flag, so a build can capture JSON without hiding the summary:
+
+```sh
+.venv/bin/python gutter.py --summary --locations --corpus \
+  --baseline-corpus tests/fixtures/corpus-baseline/manifest.json \
+  tests/fixtures/corpus/manifest.json > gutter-report.json
+```
+
 ### Audit an explicit set of files
 
 Pass `--corpus` with a UTF-8 JSON manifest such as
