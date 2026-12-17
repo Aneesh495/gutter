@@ -14,6 +14,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python gutter.py tests/fixtures/manual.xml
 .venv/bin/python gutter.py --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
+.venv/bin/python gutter.py --locations --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
@@ -25,5 +26,12 @@ are JSON on stdout; input errors go to stderr.
 
 In the revised example, the `setup` section is flagged because its unchanged
 reference still points to `sync-clock`, which was renamed.
+Use `--locations` to opt into JSON format 2. Each finding has a
+`locations` array of absolute XPath expressions rooted at the audited XML
+document. A bad link has one path; duplicate anchors list every declaration
+in document order. In comparisons, introduced and persisting paths point
+into the current file; resolved paths point into the baseline. These paths
+are not line numbers or cross-revision IDs. Default JSON remains format 1.
+
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded.

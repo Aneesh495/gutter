@@ -52,6 +52,7 @@ def read_revision(path, role):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, help="only fail for findings introduced since this manual")
+    parser.add_argument("--locations", action="store_true", help="emit format 2 with exact XML element locations")
     parser.add_argument("input", type=Path, help="current DocBook manual")
     args = parser.parse_args()
     try:
@@ -61,6 +62,8 @@ def main():
             executable = processor.new_xslt30_processor().compile_stylesheet(
                 stylesheet_file=str(STYLESHEET)
             )
+            if args.locations:
+                executable.set_parameter("include-locations", processor.make_boolean_value(True))
             source = processor.parse_xml(xml_text=xml)
             if baseline is not None:
                 executable.set_parameter("baseline", processor.parse_xml(xml_text=baseline))

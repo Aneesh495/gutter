@@ -35,9 +35,18 @@ is no fuzzy relocation. Each XML revision independently passes the local
 read boundary and is supplied as a document node, never fetched by the
 stylesheet.
 
-Next: make source location actionable while keeping occurrence matching
-independent of line shifts and display text. Corpus support should
-preserve path context without making XML link targets perform I/O.
+The optional format 2 uses [XPath `fn:path`](https://www.w3.org/TR/xpath-functions-31/#func-path).
+The returned location describes one revision, with namespace-qualified
+element names and one-based indexes among siblings with the same expanded
+name. A location is a display and navigation field only: it does not enter
+the comparison signature. All members of a duplicate group are located
+in document order. Introduced and persisting diagnostics refer to the
+current tree, while resolved diagnostics keep the baseline location.
+No path is executed by the auditor and it makes no claim about an
+editor's line numbering. Format 1 remains the default.
+
+Next: add local URI-fragment references or corpus-aware resolution while
+preserving source document context without making XML link targets perform I/O.
 
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;

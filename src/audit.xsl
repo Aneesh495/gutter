@@ -7,7 +7,17 @@
   exclude-result-prefixes="#all">
   <xsl:output method="json" indent="yes"/>
   <xsl:param name="baseline" as="document-node()?" select="()"/>
+  <xsl:param name="include-locations" as="xs:boolean" select="false()"/>
+  <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
+
+  <xsl:function name="g:locate" as="map(*)">
+    <xsl:param name="finding" as="map(*)"/>
+    <xsl:param name="nodes" as="element()+"/>
+    <xsl:sequence select="if ($include-locations)
+      then map:put($finding, 'locations', array { $nodes ! path(.) })
+      else $finding"/>
+  </xsl:function>
 
   <xsl:function name="g:audit" as="map(*)">
     <xsl:param name="document" as="document-node()"/>
@@ -17,25 +27,25 @@
       <xsl:for-each-group select="$anchors" group-by="string(@xml:id)">
         <xsl:sort select="current-grouping-key()" collation="http://www.w3.org/2005/xpath-functions/collation/codepoint"/>
         <xsl:if test="count(current-group()) gt 1">
-          <xsl:sequence select="map {
+          <xsl:sequence select="g:locate(map {
             'code': 'duplicate-anchor', 'target': current-grouping-key(),
             'count': count(current-group())
-          }"/>
+          }, current-group())"/>
         </xsl:if>
       </xsl:for-each-group>
       <xsl:for-each select="$links">
         <xsl:variable name="target" select="string(@linkend)"/>
         <xsl:variable name="matches" select="count(key('anchors', $target, $document))"/>
         <xsl:if test="$matches ne 1">
-          <xsl:sequence select="map {
+          <xsl:sequence select="g:locate(map {
             'code': if ($matches eq 0) then 'missing-target' else 'ambiguous-target',
             'target': $target, 'source': ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
-          }"/>
+          }, .)"/>
         </xsl:if>
       </xsl:for-each>
     </xsl:variable>
     <xsl:sequence select="map {
-      'format': 1, 'anchors': count($anchors), 'references': count($links),
+      'format': $report-format, 'anchors': count($anchors), 'references': count($links),
       'findings': array { $findings }
     }"/>
   </xsl:function>
@@ -96,7 +106,7 @@
           </xsl:for-each>
         </xsl:variable>
         <xsl:sequence select="map {
-          'format': 1, 'kind': 'comparison',
+          'format': $report-format, 'kind': 'comparison',
           'introduced': array { $marked[?introduced]?finding },
           'persisting': array { $marked[not(?introduced)]?finding },
           'resolved': array { g:mark($old, g:counts($new))[not(?matched)]?finding }
