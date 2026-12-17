@@ -78,7 +78,8 @@ name the offending ID and locate the callout; the navigation link count
 in `references` does not include these marks.
 
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
-Includes are not expanded.
+Includes are not expanded. For a reproducible audit on real material, see
+[the pinned upstream DocBook check](docs/upstream-check.md).
 
 ### A compact summary for CI
 
