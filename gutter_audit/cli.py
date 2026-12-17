@@ -259,18 +259,33 @@ def find_source_lines(xml, requested):
 
 def add_source_lines(result, current, baseline):
     def annotate(findings, xml):
+        if not findings:
+            return
+        if xml is None:
+            raise ValueError("could not find the source revision for a finding")
         lines = find_source_lines(
             xml, {path for finding in findings for path in finding["locations"]})
         for finding in findings:
             finding["lines"] = [lines[path] for path in finding["locations"]]
 
-    if baseline is None:
-        annotate(result["findings"], current)
-    else:
+    if result.get("kind") == "comparison":
         annotate(result["introduced"] + result["persisting"], current)
         annotate(result["resolved"], baseline)
+    else:
+        annotate(result["findings"], current)
     result["format"] = 5
-    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+def add_corpus_source_lines(result, current, baseline):
+    current_files = dict(current[0])
+    old_files = dict(baseline[0]) if baseline is not None else {}
+    for entry in result["documents"]:
+        path = entry["path"]
+        try:
+            add_source_lines(entry["report"], current_files.get(path), old_files.get(path))
+        except ValueError as error:
+            raise ValueError(f"document {path!r}: {error}") from error
+    result["format"] = 7 if baseline is not None else 6
 
 
 def finding_label(count):
@@ -314,27 +329,33 @@ def main():
     parser.add_argument("--baseline-corpus", type=Path, help="compare with an older manifest (requires --corpus)")
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
     parser.add_argument("--source-lines", action="store_true",
-                        help="include element paths and 1-based lines (single-file audits only)")
+                        help="include exact element paths and 1-based source lines")
     parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
     if args.baseline_corpus is not None and not args.corpus:
         parser.error("--baseline-corpus requires --corpus")
-    if args.source_lines and args.corpus:
-        parser.error("--source-lines is only available for single-file audits")
+    locations = args.locations or args.source_lines
     try:
-        if args.baseline_corpus is not None:
-            current = read_corpus_revision(args.input, "current")
-            baseline = read_corpus_revision(args.baseline_corpus, "baseline")
-            report, result = compare_corpora(current, baseline, args.locations)
-        elif args.corpus:
-            report, result = audit_corpus(read_corpus(args.input), args.locations)
+        if args.corpus:
+            if args.baseline_corpus is not None:
+                current = read_corpus_revision(args.input, "current")
+                baseline = read_corpus_revision(args.baseline_corpus, "baseline")
+                report, result = compare_corpora(current, baseline, locations)
+            else:
+                current = read_corpus(args.input)
+                baseline = None
+                report, result = audit_corpus(current, locations)
+            if args.source_lines:
+                add_corpus_source_lines(result, current, baseline)
         else:
             current = read_revision(args.input, "current")
             baseline = read_revision(args.baseline, "baseline") if args.baseline is not None else None
-            report, result = audit_document(current, baseline, args.locations or args.source_lines)
+            report, result = audit_document(current, baseline, locations)
             if args.source_lines:
-                report = add_source_lines(result, current, baseline)
+                add_source_lines(result, current, baseline)
+        if args.source_lines:
+            report = json.dumps(result, ensure_ascii=False, indent=2)
     except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
         print(f"gutter: {error}", file=sys.stderr)
         return 2

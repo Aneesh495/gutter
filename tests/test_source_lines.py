@@ -89,9 +89,3 @@ class SourceLines(unittest.TestCase):
         self.assertEqual([finding["lines"] for finding in findings], [[3], [3]])
         self.assertEqual(findings[0]["locations"], findings[1]["locations"])
         self.assertIn("/Q{}local[1]/", findings[0]["locations"][0])
-
-    def test_corpus_flag_is_rejected_before_reading_input(self):
-        result = self.report("not a manifest", None, "--source-lines", "--corpus")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("--source-lines is only available for single-file audits", result.stderr)
