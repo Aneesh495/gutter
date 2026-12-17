@@ -1,6 +1,7 @@
 """Exercise the documented release check, including report retention on exit 1."""
 
 import json
+from collections import Counter
 import os
 from pathlib import Path
 import shlex
@@ -96,6 +97,47 @@ class RevisionGate(unittest.TestCase):
         self.assertEqual([p.name for p in paths.iterdir()], ["summary.txt"])
         self.assertIn("current corpus", run.stderr)
         self.assertIn("no reports saved", run.stderr)
+
+    def test_scale_fixture_preserves_every_occurrence_when_summary_is_capped(self):
+        self.snapshots = self.root / "large manual"
+        generated = subprocess.run(
+            [sys.executable, str(EXAMPLE / "make_manual.py"), "--stress", str(self.snapshots)],
+            cwd=self.root, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        relative = "appendices/station-01.xml"
+        baseline = self.snapshots / "baseline" / relative
+        candidate = self.snapshots / "candidate" / relative
+        self.assertEqual(baseline.read_bytes(), candidate.read_bytes())
+        run, reports = self.gate("candidate")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertIn("19 introduced, 1729 persisting, 1 resolved; 19 of 32 documents affected", run.stderr)
+        self.assertIn("11 more affected documents; see JSON for details", run.stderr)
+        native = json.loads((reports / "changes.json").read_bytes())
+        documents = {doc["path"]: doc["report"] for doc in native["documents"]}
+        self.assertEqual(len(documents), 32)
+        affected = {name for name, entry in documents.items() if entry["introduced"]}
+        self.assertEqual(affected, {"index.xml"} | {
+            f"appendices/station-{index:02d}.xml" for index in range(1, 19)
+        })
+        self.assertEqual(len(documents[relative]["persisting"]), 96)
+        self.assertEqual(len({tuple(finding["lines"]) for finding in documents[relative]["persisting"]}), 96)
+        log = json.loads((reports / "changes.sarif").read_bytes())
+        states = Counter(item["baselineState"] for item in log["runs"][0]["results"])
+        self.assertEqual(states, {"new": 19, "unchanged": 1729, "absent": 1})
+        # Reverse manifest order in both snapshots without changing any XML.
+        for rev in ("candidate", "baseline"):
+            path = self.snapshots / rev / "manifest.json"
+            manifest = json.loads(path.read_bytes())
+            manifest["documents"].reverse()
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+        repeated, second = self.gate("candidate", folder="artifacts again")
+        self.assertEqual(repeated.returncode, 1, repeated.stderr)
+        for name in ("changes.json", "changes.sarif", "summary.txt"):
+            self.assertEqual((reports / name).read_bytes(), (second / name).read_bytes())
+        repaired, _ = self.gate("repaired", folder="repaired artifacts")
+        self.assertEqual(repaired.returncode, 0, repaired.stderr)
+        self.assertIn("0 introduced, 1729 persisting, 1 resolved", repaired.stderr)
 
     def test_format_disagreement_cannot_leave_partial_artifacts(self):
         fake = self.root / "different statuses"
