@@ -1,6 +1,6 @@
 include gutter.py requirements.txt
-include docs/design.md
-include tools/verify_distribution.py
+include docs/design.md docs/upstream-check.md
+include tools/verify_distribution.py tools/verify_upstream_docbook.py
 recursive-include tests *.py *.xml *.json
 include tools/ci-lock.txt tools/verify_ci.sh
 recursive-include examples/revision-gate *.py *.sh
