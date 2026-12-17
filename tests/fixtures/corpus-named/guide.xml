@@ -1,0 +1,7 @@
+<article xmlns="http://docbook.org/ns/docbook">
+  <title>Setup</title>
+  <section xml:id="clock-sync">
+    <title>Clock synchronization</title>
+    <para>Verify clock synchronization before installation.</para>
+  </section>
+</article>
