@@ -136,8 +136,11 @@ def audit_corpus(documents, locations):
     entries = []
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, locations)
-        for name, xml in documents:
-            source = processor.parse_xml(xml_text=xml)
+        sources = {name: processor.parse_xml(xml_text=xml) for name, xml in documents}
+        corpus = processor.make_map2(sources, encoding="UTF-8")
+        executable.set_parameter("corpus", corpus)
+        for name, source in sources.items():
+            executable.set_parameter("source-path", processor.make_string_value(name))
             result = json.loads(executable.transform_to_string(xdm_node=source))
             entries.append({"path": name, "report": result})
     sys.stdout.write(json.dumps({"format": 3, "kind": "corpus", "documents": entries},

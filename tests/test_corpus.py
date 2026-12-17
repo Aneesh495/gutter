@@ -45,7 +45,7 @@ class Corpus(unittest.TestCase):
         self.put("chapters/β.xml",
                  '<para xml:id="intro"><xref linkend="missing"/></para>')
         self.put("a.xml", '<para xml:id="intro"><link xl:href="#intro">local</link>'
-                 '<link xl:href="chapters/β.xml#missing">not yet checked</link></para>')
+                 '<link xl:href="chapters/β.xml#intro">cross-file</link></para>')
         options = ("--locations",)
         result = self.run_manifest(json.dumps({"documents": ["chapters/β.xml", "a.xml"]}), *options)
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -57,11 +57,69 @@ class Corpus(unittest.TestCase):
         first, second = data["documents"]
         self.assertEqual([first["path"], second["path"]], ["a.xml", "chapters/β.xml"])
         self.assertEqual(first["report"]["format"], 2)
-        self.assertEqual(first["report"]["references"], 1)
+        self.assertEqual(first["report"]["references"], 2)
         self.assertEqual(first["report"]["findings"], [])
         finding, = second["report"]["findings"]
         self.assertEqual((finding["target"], finding["source"]), ("missing", "intro"))
         self.assertTrue(finding["locations"][0].endswith("}xref[1]"))
+
+    def test_cross_file_refs_use_source_directory_and_exact_target(self):
+        (self.root / "other").mkdir()
+        self.put("other/sibling.xml", '<anchor xml:id="other"/>')
+        self.put("chapters/sibling.xml", '<anchor xml:id="unique"/><anchor xml:id="repeated"/>'
+                 '<para xml:id="repeated"/>')
+        self.put("chapters/source.xml", '<para xml:id="context">'
+                 '<link xl:href="./sibling.xml#unique">valid</link>'
+                 '<link xl:href="sibling.xml#repeated">ambiguous</link>'
+                 '<link xl:href="sibling.xml#other">wrong file</link>'
+                 '<link xl:href="../other/sibling.xml#other">valid parent</link>'
+                 '<link xl:href="../other/sibling.xml#unique">wrong file again</link>'
+                 '</para>')
+        result = self.run_manifest(json.dumps({"documents": [
+            "other/sibling.xml", "chapters/source.xml", "chapters/sibling.xml",
+        ]}), "--locations")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        entries = {item["path"]: item["report"] for item in json.loads(result.stdout)["documents"]}
+        report = entries["chapters/source.xml"]
+        self.assertEqual(report["references"], 5)
+        findings = report["findings"]
+        self.assertEqual([(f["code"], f["target-path"], f["target"], f["source"]) for f in findings],
+                         [("ambiguous-target", "chapters/sibling.xml", "repeated", "context"),
+                          ("missing-target", "chapters/sibling.xml", "other", "context"),
+                          ("missing-target", "other/sibling.xml", "unique", "context")])
+        for index, finding in zip((2, 3, 5), findings):
+            self.assertTrue(finding["locations"][0].endswith(f"}}link[{index}]"))
+        self.assertEqual(entries["chapters/sibling.xml"]["findings"][0]["code"], "duplicate-anchor")
+
+    def test_only_simple_confined_paths_are_checked_without_opening_link_targets(self):
+        (self.root / "not-listed.xml").write_text("not XML", encoding="utf-8")
+        (self.outer / "outside.xml").write_text("not XML", encoding="utf-8")
+        self.put("a.xml", '<para xml:id="here">'
+                 '<link xl:href="not-listed.xml#x">missing from manifest</link>'
+                 '<link xl:href="not-present.xml#x">also missing</link>'
+                 '<link xl:href="../outside.xml#x">outside</link>'
+                 '<link xl:href="../manual/a.xml#bogus">leaves root then reenters</link>'
+                 '<link xl:href="/tmp/a.xml#x">absolute</link>'
+                 '<link xl:href="file:a.xml#x">scheme</link>'
+                 '<link xl:href="https://example.invalid/a.xml#x">remote</link>'
+                 '<link xl:href="a%2Exml#x">escaped</link>'
+                 '<link xl:href="a.xml?q=1#x">query</link>'
+                 '<link xl:href="a.xml#xpointer(id(1))">not NCName</link>'
+                 '<link xl:href="a.xml# x">not a bare name</link>'
+                 '<link xl:href="chapters//a.xml#x">double slash</link>'
+                 '<link xl:href="a.xml#x" xl:type="locator">extended</link>'
+                 '<phrase xml:base="chapters/"><link xl:href="a.xml#x">base</link></phrase>'
+                 '<link xl:href="a.xml#here">explicit self</link>'
+                 '<link linkend="here" xl:href="not-listed.xml#other">linkend wins</link></para>')
+        result = self.run_manifest('{"documents":["a.xml"]}')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "")
+        report = json.loads(result.stdout)["documents"][0]["report"]
+        self.assertEqual(report["references"], 4)
+        self.assertEqual(report["findings"], [
+            {"code": "unlisted-document", "target-path": "not-listed.xml", "target": "x", "source": "here"},
+            {"code": "unlisted-document", "target-path": "not-present.xml", "target": "x", "source": "here"},
+        ])
 
     def test_reports_nothing_partial_if_one_file_is_invalid(self):
         self.put("a.xml", '<xref linkend="missing"/>')
