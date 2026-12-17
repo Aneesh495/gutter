@@ -190,6 +190,31 @@ queries, percent encoding, whitespace, extended XLink, explicit nonempty
 mode still ignores links to other files.
 
 
+### Run a release gate and keep the evidence
+
+The [revision-gate example](examples/revision-gate/) compares a 14-document
+field manual. A renamed anchor breaks an unchanged quickstart; an older
+broken link remains visible but does not block release. The example saves
+the native line-aware JSON, SARIF and a short summary before it returns
+the same 0/1 result as Gutter. An input error leaves only the summary.
+
+```sh
+work="$(mktemp -d)"
+python3 examples/revision-gate/make_manual.py "$work/manual"
+status=0
+GUTTER="$PWD/.venv/bin/gutter" bash examples/revision-gate/run.sh \
+  "$work/manual/baseline/manifest.json" "$work/manual/candidate/manifest.json" \
+  "$work/artifacts" || status=$?
+printf 'Gate exit: %s\n' "$status"
+ls "$work/artifacts"
+```
+
+The candidate exits 1. Use the `repaired` manifest instead and a new
+artifact directory to get exit 0, even though the old issue persists.
+A CI job should save the artifact directory even on a nonzero exit.
+Use read-only snapshots for a run: the example invokes the CLI once per
+format. It needs a fresh artifact directory and does not upload data.
+
 ### Check named DocBook links
 
 Opt in by mapping document names to paths that are already in `documents`:

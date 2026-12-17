@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from tarfile import open as open_tar
 import tempfile
 import venv
 from zipfile import ZipFile
@@ -53,6 +54,11 @@ def verify(wheelhouse):
             source, env,
         )
         sdist, = distributions.glob("*.tar.gz")
+        with open_tar(sdist, "r:gz") as archive:
+            members = {entry.name.split("/", 1)[-1] for entry in archive.getmembers()}
+        if not {"examples/revision-gate/run.sh", "examples/revision-gate/make_manual.py",
+                "tests/test_revision_gate.py"}.issubset(members):
+            raise AssertionError("the sdist is missing the revision-gate example or its test")
         run(
             [sys.executable, "-m", "pip", "wheel", "--no-index", "--no-build-isolation",
              "--no-deps", "--wheel-dir", distributions, sdist],
@@ -113,7 +119,15 @@ def verify(wheelhouse):
                 raise AssertionError(
                     f"CLI parity failed for {args}: checkout={checkout!r}, installed={installed!r}"
                 )
-        print(f"{sdist.name} → {wheel.name}: offline install; {len(cases)} CLI parity checks passed")
+        extra = ""
+        if os.name == "posix" and shutil.which("bash", path=env.get("PATH")):
+            gate_test = run(
+                [python, "-I", source / "tests" / "test_revision_gate.py", "-v"], work,
+                dict(env, GUTTER_TEST_BIN=str(command)),
+            )
+            sys.stdout.buffer.write(gate_test.stderr)
+            extra = " and release gate"
+        print(f"{sdist.name} → {wheel.name}: offline install; {len(cases)} CLI parity checks{extra} passed")
 
 
 def main():
