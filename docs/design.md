@@ -89,8 +89,9 @@ source link. Single-document JSON and comparison signatures do not change.
 
 An optional `document-names` map is an explicit second lookup, not another
 source of files. The CLI validates every value against the listed paths.
-XSLT interprets an eligible DocBook `olink` using a literal key in this map,
-then the existing path-to-document map and that document's anchor key.
+For an eligible DocBook `olink` or equivalent simple XLink role, XSLT
+looks up the literal name in this map, then looks up the resulting path
+and checks the selected document's anchor key.
 Neither relative path normalization nor a catalog participates. Names are
 not reported as corpus entries: canonical source paths remain document
 identities. Diagnostic identity includes both the original name and the

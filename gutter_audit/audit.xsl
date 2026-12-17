@@ -15,6 +15,7 @@
   <xsl:param name="source-path" as="xs:string?" select="()"/>
   <xsl:param name="include-locations" as="xs:boolean" select="false()"/>
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
+  <xsl:variable name="olink-role" as="xs:string" select="'http://docbook.org/xlink/role/olink'"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
 
   <xsl:function name="g:locate" as="map(*)">
@@ -104,10 +105,10 @@
   </xsl:function>
 
   <xsl:function name="g:named-reference" as="map(*)?">
-    <xsl:param name="link" as="element(db:olink)"/>
+    <xsl:param name="link" as="element()"/>
+    <xsl:param name="name" as="xs:string"/>
+    <xsl:param name="target" as="xs:string"/>
     <xsl:param name="names" as="map(xs:string, xs:string)"/>
-    <xsl:variable name="name" select="string($link/@targetdoc)"/>
-    <xsl:variable name="target" select="string($link/@targetptr)"/>
     <!-- Our convention is an exact logical name and a bare xml:id. No URI resolver. -->
     <xsl:if test="$name ne '' and string-length($name) le 1024 and not(matches($name, '[^!-~]'))
       and not(contains($name, '#')) and not(matches($target, '\s'))
@@ -124,7 +125,8 @@
     <xsl:param name="source-path" as="xs:string?"/>
     <xsl:param name="names" as="map(xs:string, xs:string)"/>
     <xsl:variable name="anchors" select="$document//db:*[@xml:id]"/>
-    <xsl:variable name="named-links" select="if (map:size($names) gt 0)
+    <xsl:variable name="named-mode" select="map:size($names) gt 0"/>
+    <xsl:variable name="named-links" select="if ($named-mode)
       then $document//db:olink[@targetdoc and @targetptr]
         [not(@xlink:href or @linkend or @localinfo or @type)]
         [not(ancestor-or-self::*[@xml:base ne ''])]
@@ -135,7 +137,16 @@
         <xsl:variable name="local" select="if (@linkend) then string(@linkend) else g:bare-fragment(.)"/>
         <xsl:choose>
           <xsl:when test="self::db:olink and not(@xlink:href)">
-            <xsl:sequence select="g:named-reference(., $names)"/>
+            <xsl:sequence select="g:named-reference(., string(@targetdoc), string(@targetptr), $names)"/>
+          </xsl:when>
+          <xsl:when test="$named-mode and not(@linkend) and @xlink:role eq $olink-role">
+            <!-- This role names a document; it never falls back to relative path resolution. -->
+            <xsl:if test="not(@localinfo or @type)">
+              <xsl:variable name="href" select="g:simple-href(.)"/>
+              <xsl:sequence select="g:named-reference(
+                ., substring-before($href, '#'), substring-after($href, '#'), $names
+              )"/>
+            </xsl:if>
           </xsl:when>
           <xsl:when test="exists($local)">
             <xsl:sequence select="map {'node': ., 'target': $local}"/>

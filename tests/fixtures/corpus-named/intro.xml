@@ -1,7 +1,7 @@
-<article xmlns="http://docbook.org/ns/docbook">
+<article xmlns="http://docbook.org/ns/docbook" xmlns:xlink="http://www.w3.org/1999/xlink">
   <title>Getting started</title>
   <para xml:id="install">
     <olink targetdoc="setup" targetptr="clock-sync">Clock setup</olink>
-    <olink targetdoc="setup" targetptr="retired">Old setup</olink>
+    <link xlink:role="http://docbook.org/xlink/role/olink" xlink:href="setup#retired">Old setup</link>
   </para>
 </article>
