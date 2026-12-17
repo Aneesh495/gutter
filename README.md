@@ -59,6 +59,15 @@ document. A missing or duplicated label anchor yields `missing-label` or
 `xref`. The destination count in `references` does not include labels.
 This check does not evaluate the label's text or `endterm` on `link`.
 
+A [DocBook callout](https://tdg.docbook.org/tdg/5.2/callout.html) may
+describe several marks in a code listing or image. Gutter checks each
+whitespace-separated ID in `callout/@arearefs` against the source document
+only. A valid mark must identify exactly one `co`, `area`, or `areaset`.
+Invalid IDs, missing marks, duplicate IDs and anchors of the wrong kind
+get separate findings. An explicitly blank list is also reported. Findings
+name the offending ID and locate the callout; the navigation link count
+in `references` does not include these marks.
+
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded.
 
