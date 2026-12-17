@@ -90,3 +90,48 @@ class Fragments(unittest.TestCase):
         self.assertEqual(comparison["persisting"], [
             {"code": "missing-target", "target": "missing", "source": "setup"},
         ])
+
+    def test_label_and_destination_are_independent(self):
+        status, report = self.audit(
+            '<para xml:id="source"><anchor xml:id="destination"/><phrase xml:id="valid">Text</phrase>'
+            '<phrase xml:id="dupe">One</phrase><phrase xml:id="dupe">Two</phrase>'
+            '<xref linkend="destination" endterm="missing"/>'
+            '<xref linkend="destination" endterm="dupe"/>'
+            '<xref linkend="bad" endterm="valid"/>'
+            '<xref linkend="both" endterm="both"/>'
+            '<xref linkend="destination" endterm="valid"/>'
+            '<link linkend="destination" endterm="ignored-label">Explicit text</link>'
+            '<f:xref linkend="destination" endterm="foreign"/></para>'
+        )
+        self.assertEqual(status, 1)
+        self.assertEqual(report["references"], 6)
+        self.assertEqual(report["findings"], [
+            {"code": "duplicate-anchor", "target": "dupe", "count": 2},
+            {"code": "missing-target", "target": "bad", "source": "source"},
+            {"code": "missing-target", "target": "both", "source": "source"},
+            {"code": "missing-label", "target": "missing", "source": "source"},
+            {"code": "ambiguous-label", "target": "dupe", "source": "source"},
+            {"code": "missing-label", "target": "both", "source": "source"},
+        ])
+
+    def test_renamed_label_leaves_existing_destination_finding_persisting(self):
+        before = ('<para xml:id="source"><xref linkend="old-target" endterm="wording"/>'
+                  '<phrase xml:id="wording">Text</phrase></para>')
+        after = before.replace('xml:id="wording"', 'xml:id="wording-new"')
+        status, comparison = self.audit(after, baseline=before, locations=True)
+        self.assertEqual(status, 1)
+        self.assertEqual(comparison["resolved"], [])
+        introduced, = comparison["introduced"]
+        persisting, = comparison["persisting"]
+        self.assertEqual((introduced["code"], introduced["target"], introduced["source"]),
+                         ("missing-label", "wording", "source"))
+        self.assertEqual((persisting["code"], persisting["target"], persisting["source"]),
+                         ("missing-target", "old-target", "source"))
+        self.assertEqual(introduced["locations"], persisting["locations"])
+        self.assertTrue(introduced["locations"][0].endswith("}xref[1]"))
+        status, comparison = self.audit(before, baseline=after)
+        self.assertEqual(status, 0)
+        self.assertEqual(comparison["introduced"], [])
+        self.assertEqual(comparison["resolved"], [
+            {"code": "missing-label", "target": "wording", "source": "source"},
+        ])

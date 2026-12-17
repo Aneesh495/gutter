@@ -51,6 +51,14 @@ in document order. In comparisons, introduced and persisting paths point
 into the current file; resolved paths point into the baseline. These paths
 are not line numbers or cross-revision IDs. Default JSON remains format 1.
 
+A DocBook [`xref`](https://tdg.docbook.org/tdg/5.2/xref.html) can use
+`endterm` to borrow its visible text from a second anchor in the source
+document. A missing or duplicated label anchor yields `missing-label` or
+`ambiguous-label` independently of the destination check. The finding's
+`target` is the label ID and its optional XPath points to the
+`xref`. The destination count in `references` does not include labels.
+This check does not evaluate the label's text or `endterm` on `link`.
+
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded.
 

@@ -127,3 +127,23 @@ class CorpusComparison(unittest.TestCase):
         invalid = self.compare(corpus=False)
         self.assertEqual(invalid.returncode, 2)
         self.assertIn("--baseline-corpus requires --corpus", invalid.stderr)
+
+    def test_label_anchors_are_not_borrowed_from_other_corpus_documents(self):
+        links = ('<anchor xml:id="local-destination"/>'
+                 '<xref linkend="local-destination" endterm="caption"/>'
+                 '<link xl:href="chapter.xml#destination">Chapter</link>')
+        self.put(self.old, "index.xml",
+                 '<para xml:id="p">' + links + '<phrase xml:id="caption">Text</phrase></para>')
+        self.put(self.new, "index.xml",
+                 '<para xml:id="p">' + links + '<phrase xml:id="caption-new">Text</phrase></para>')
+        for revision in (self.old, self.new):
+            self.put(revision, "chapter.xml", '<section xml:id="destination">'
+                     '<title xml:id="caption">Chapter</title></section>')
+            self.manifest(revision, "index.xml", "chapter.xml")
+        result = self.compare()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        by_path = {entry["path"]: entry["report"] for entry in json.loads(result.stdout)["documents"]}
+        self.assertEqual(by_path["chapter.xml"]["introduced"], [])
+        self.assertEqual(by_path["index.xml"]["introduced"], [
+            {"code": "missing-label", "target": "caption", "source": "p"},
+        ])

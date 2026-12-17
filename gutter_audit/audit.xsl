@@ -118,6 +118,17 @@
             then map:put($finding, 'target-path', $path) else $finding, $node)"/>
         </xsl:if>
       </xsl:for-each>
+      <!-- An xref's endterm is local text, not a second navigation destination. -->
+      <xsl:for-each select="$document//db:xref[@endterm]">
+        <xsl:variable name="label" select="string(@endterm)"/>
+        <xsl:variable name="matches" select="count(key('anchors', $label, $document))"/>
+        <xsl:if test="$matches ne 1">
+          <xsl:sequence select="g:locate(map {
+            'code': if ($matches eq 0) then 'missing-label' else 'ambiguous-label',
+            'target': $label, 'source': ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
+          }, .)"/>
+        </xsl:if>
+      </xsl:for-each>
     </xsl:variable>
     <xsl:sequence select="map {
       'format': $report-format, 'anchors': count($anchors), 'references': count($links),

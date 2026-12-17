@@ -1,0 +1,8 @@
+<article xmlns="http://docbook.org/ns/docbook" version="5.2">
+  <title>Installation notes</title>
+  <para>See <xref linkend="setup" endterm="short-title"/>.</para>
+  <section xml:id="setup">
+    <title xml:id="renamed-short-title">Set up the controller</title>
+    <para>Complete this step before starting the controller.</para>
+  </section>
+</article>
