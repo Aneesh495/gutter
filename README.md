@@ -7,9 +7,10 @@ paragraph was not edited.
 Gutter audits local DocBook 5 links, including missing targets, duplicate
 anchors, and links with ambiguous targets. It checks `linkend` on
 `xref` and `link`, and plain same-file XLink fragments such as
-`xlink:href="#setup"`. It never opens link targets. Compare a baseline and a current
-manual to fail only for findings introduced by the revision. Gutter does
-not yet resolve links across files or validate the whole DocBook grammar.
+`xlink:href="#setup"`. Corpus mode also checks relative cross-file links
+among explicitly listed files. A link never triggers a file read or network
+request. Compare a baseline and a current manual to fail only for findings
+introduced by the revision. Gutter does not validate the full DocBook grammar.
 
 ```sh
 python3 -m venv .venv
@@ -17,7 +18,7 @@ python3 -m venv .venv
 .venv/bin/python gutter.py tests/fixtures/manual.xml
 .venv/bin/python gutter.py --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python gutter.py --locations --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
-.venv/bin/python gutter.py --corpus tests/fixtures/set.json
+.venv/bin/python gutter.py --locations --corpus tests/fixtures/corpus/manifest.json
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
@@ -52,6 +53,27 @@ across those files.
 The format-3 report contains a `documents` array sorted by relative path.
 Each entry has a `path` and the usual single-document `report`; pass
 `--locations` for exact element paths. Exit 1 means at least one file has
-findings. Invalid input exits 2 without a partial report. Each document
-is still checked independently: cross-file links and corpus-level
-baseline comparison are not supported yet.
+findings. Invalid input exits 2 without a partial report. Corpus-level
+baseline comparison is not supported yet.
+
+The corpus example reports one finding: the link in `intro.xml` still
+points to `sync-clock` in `chapters/setup.xml`, but that anchor is now
+named `clock-sync`. The installation link and the link back to the index
+both pass.
+
+For example, a simple XLink `xlink:href="../shared/setup.xml#clock"`
+from `chapters/start.xml` checks `shared/setup.xml` for exactly one
+`clock` anchor. It must be in the manifest. An unlisted logical path
+produces `unlisted-document`, even if a file with that name exists on disk;
+missing or duplicate anchors in listed targets produce `missing-target`
+or `ambiguous-target`. Each of these adds a `target-path` to the source
+file's finding. With `--locations`, the XPath identifies the link in the
+source, not the target.
+
+The checked path uses slash-separated letters, digits, combining marks,
+and `_ . ~ -`, up to 1,024 characters. Dot steps and parent steps may
+navigate inside the manifest directory; references that would leave it
+are skipped, even if later components go back in. Absolute paths, schemes,
+queries, percent encoding, whitespace, extended XLink, explicit nonempty
+`xml:base`, and non-NCName fragments are outside the check. Single-file
+mode still ignores links to other files.

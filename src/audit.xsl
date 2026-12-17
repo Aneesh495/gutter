@@ -8,6 +8,8 @@
   exclude-result-prefixes="#all">
   <xsl:output method="json" indent="yes"/>
   <xsl:param name="baseline" as="document-node()?" select="()"/>
+  <xsl:param name="corpus" as="map(xs:string, document-node())" select="map {}"/>
+  <xsl:param name="source-path" as="xs:string?" select="()"/>
   <xsl:param name="include-locations" as="xs:boolean" select="false()"/>
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
@@ -20,26 +22,72 @@
       else $finding"/>
   </xsl:function>
 
+  <xsl:function name="g:simple-href" as="xs:string?">
+    <xsl:param name="link" as="element()"/>
+    <!-- No base changes or extended XLink endpoints. -->
+    <xsl:sequence select="$link/@xlink:href[
+      (not($link/@xlink:type) or $link/@xlink:type eq 'simple')
+      and not($link/ancestor-or-self::*[@xml:base ne ''])
+    ] ! string(.)"/>
+  </xsl:function>
+
   <xsl:function name="g:bare-fragment" as="xs:string?">
     <xsl:param name="link" as="element()"/>
-    <xsl:variable name="href" select="string($link/@xlink:href)"/>
+    <xsl:variable name="href" select="g:simple-href($link)"/>
     <xsl:variable name="id" select="substring($href, 2)"/>
-    <!-- A bare NCName is a local anchor, not a URL to resolve or fetch.
-         Skip explicit base changes and extended XLink endpoints. -->
+    <!-- A bare NCName is a local anchor, not a URL to resolve or fetch. -->
     <xsl:sequence select="if (
       starts-with($href, '#') and not(matches($id, '\s')) and $id castable as xs:NCName
-      and (not($link/@xlink:type) or $link/@xlink:type eq 'simple')
-      and not($link/ancestor-or-self::*[@xml:base ne ''])
     ) then $id else ()"/>
+  </xsl:function>
+
+  <xsl:function name="g:cross-reference" as="map(*)?">
+    <xsl:param name="link" as="element()"/>
+    <xsl:param name="source" as="xs:string"/>
+    <xsl:variable name="href" select="g:simple-href($link)"/>
+    <xsl:variable name="relative" select="substring-before($href, '#')"/>
+    <xsl:variable name="fragment" select="substring-after($href, '#')"/>
+    <!-- Normalize only logical names. Never call a document or URI resolver. -->
+    <xsl:if test="string-length($relative) le 1024 and
+      matches($relative, '^[\p{L}\p{N}\p{M}_.~-]+(/[\p{L}\p{N}\p{M}_.~-]+)*$') and
+      not(matches($fragment, '\s')) and $fragment castable as xs:NCName">
+      <xsl:variable name="source-parts" select="tokenize($source, '/')"/>
+      <xsl:variable name="directions" select="tokenize($relative, '/')"/>
+      <xsl:variable name="final" as="map(*)" select="fold-left(
+        $directions,
+        map {'parts': subsequence($source-parts, 1, count($source-parts) - 1), 'escaped': false()},
+        function($state, $part) {
+          if ($state?escaped or $part eq '.') then $state
+          else if ($part eq '..') then
+            if (empty($state?parts)) then map {'escaped': true()}
+            else map:put($state, 'parts', subsequence($state?parts, 1, count($state?parts) - 1))
+          else map:put($state, 'parts', ($state?parts, $part))
+        }
+      )"/>
+      <xsl:if test="not($final?escaped) and not($directions[last()] = ('.', '..'))">
+        <xsl:sequence select="map {'target-path': string-join($final?parts, '/'), 'target': $fragment}"/>
+      </xsl:if>
+    </xsl:if>
   </xsl:function>
 
   <xsl:function name="g:audit" as="map(*)">
     <xsl:param name="document" as="document-node()"/>
     <xsl:variable name="anchors" select="$document//db:*[@xml:id]"/>
-    <xsl:variable name="links" select="
-      $document//db:xref[@linkend] | $document//db:link[@linkend] |
-      $document//db:*[not(@linkend)][@xlink:href][exists(g:bare-fragment(.))]
-    "/>
+    <xsl:variable name="links" as="map(*)*">
+      <xsl:for-each select="$document//db:xref[@linkend] | $document//db:link[@linkend] |
+                             $document//db:*[not(@linkend)][@xlink:href]">
+        <xsl:variable name="local" select="if (@linkend) then string(@linkend) else g:bare-fragment(.)"/>
+        <xsl:choose>
+          <xsl:when test="exists($local)">
+            <xsl:sequence select="map {'node': ., 'target': $local}"/>
+          </xsl:when>
+          <xsl:when test="exists($source-path)">
+            <xsl:variable name="link" select="."/>
+            <xsl:sequence select="g:cross-reference($link, $source-path) ! map:put(., 'node', $link)"/>
+          </xsl:when>
+        </xsl:choose>
+      </xsl:for-each>
+    </xsl:variable>
     <xsl:variable name="findings" as="map(*)*">
       <xsl:for-each-group select="$anchors" group-by="string(@xml:id)">
         <xsl:sort select="current-grouping-key()" collation="http://www.w3.org/2005/xpath-functions/collation/codepoint"/>
@@ -51,13 +99,20 @@
         </xsl:if>
       </xsl:for-each-group>
       <xsl:for-each select="$links">
-        <xsl:variable name="target" select="if (@linkend) then string(@linkend) else g:bare-fragment(.)"/>
-        <xsl:variable name="matches" select="count(key('anchors', $target, $document))"/>
+        <xsl:variable name="node" select="?node"/>
+        <xsl:variable name="target" select="?target"/>
+        <xsl:variable name="path" select="?target-path"/>
+        <xsl:variable name="target-document" select="if (exists($path)) then $corpus($path) else $document"/>
+        <xsl:variable name="matches" select="if (exists($target-document))
+          then count(key('anchors', $target, $target-document)) else 0"/>
         <xsl:if test="$matches ne 1">
-          <xsl:sequence select="g:locate(map {
-            'code': if ($matches eq 0) then 'missing-target' else 'ambiguous-target',
-            'target': $target, 'source': ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
-          }, .)"/>
+          <xsl:variable name="finding" select="map {
+            'code': if (empty($target-document)) then 'unlisted-document'
+                    else if ($matches eq 0) then 'missing-target' else 'ambiguous-target',
+            'target': $target, 'source': $node/ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
+          }"/>
+          <xsl:sequence select="g:locate(if (exists($path))
+            then map:put($finding, 'target-path', $path) else $finding, $node)"/>
         </xsl:if>
       </xsl:for-each>
     </xsl:variable>

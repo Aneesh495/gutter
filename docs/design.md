@@ -8,7 +8,7 @@ The Python entry point handles the read boundary, command line and exit
 status; SaxonC runs the stylesheet. Anchor identity and diagnostics stay in
 XSLT so they can be reused by future two-revision and corpus operations.
 
-At this stage, identity is local to one XML document. Index DocBook elements
+Anchor identity is local to one XML document. Index DocBook elements
 with `xml:id`; each DocBook `xref` or `link` with `linkend` must resolve to
 exactly one indexed target. Non-DocBook elements do not establish anchors or
 links. Simple XLink references on DocBook elements may also point to a
@@ -17,8 +17,9 @@ nonempty XML NCName with no whitespace. If both attributes appear,
 existing `linkend` handling takes precedence; the XLink isn't counted
 again. References with an explicit nonempty `xml:base` on the element
 or its ancestors, extended XLink endpoints, percent-encoded fragments,
-XPointer expressions, and other-file URLs are not audited yet. No URL
-or fragment is passed to a resolver. Duplicate IDs are always findings even if
+and XPointer expressions are not audited. Other-file URLs outside the
+supported relative corpus syntax are also skipped. No URL or fragment is
+passed to a resolver. Duplicate IDs are always findings even if
 nothing refers to them. Sources are labeled by the nearest DocBook ancestor
 or self with an ID. Anchor-level findings are sorted by ID; link-level
 findings preserve document order.
@@ -56,12 +57,19 @@ a bounded list of relative names; those names, not absolute filesystem paths
 or the order of the manifest, label reports. The reader rejects noncanonical
 names, files outside the manifest directory, aliases for the same regular
 file, and inputs over the total byte budget before reporting results. The
-stylesheet still receives individual document nodes without reading a URL.
-Format 3 keeps each file's format-1 or format-2 report intact. Files may
-contain the same IDs because each anchor index is document-scoped.
+stylesheet receives a map from canonical logical name to parsed document
+node and the current source name. All lookups use that map. A relative
+reference is normalized against the source's logical parent, not against
+the process working directory, a node's base URI, or a resolved symlink.
+An attempted step above the corpus root is permanently out of scope.
+A syntactically eligible name missing from the map is diagnosed without
+trying to open it. The XSLT key is evaluated within the selected target
+document, so an anchor of the same name in another document can't make a
+broken link pass. Format 3 contains per-file reports; only cross-file
+diagnostics add a target path. Their optional locations still point at the
+source link. Single-document JSON and comparison signatures do not change.
 
-Next: resolve simple relative references using only that prepared corpus,
-without requesting anything that a link happens to name.
+The next increment will compare two independently bounded corpus manifests.
 
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;

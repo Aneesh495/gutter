@@ -1,0 +1,12 @@
+<article xmlns="http://docbook.org/ns/docbook"
+         xmlns:xl="http://www.w3.org/1999/xlink" xml:id="setup">
+  <title>Collector setup</title>
+  <section xml:id="install">
+    <title>Install the collector</title>
+    <para>Return to the <link xl:href="../intro.xml#intro">manual index</link>.</para>
+  </section>
+  <section xml:id="clock-sync">
+    <title>Synchronize the clock</title>
+    <para>Check the offset before collecting timestamps.</para>
+  </section>
+</article>
