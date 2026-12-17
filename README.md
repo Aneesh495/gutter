@@ -12,6 +12,18 @@ among explicitly listed files. A link never triggers a file read or network
 request. Compare a baseline and a current manual to fail only for findings
 introduced by the revision. Gutter does not validate the full DocBook grammar.
 
+Install from a checkout with Python 3.10 or later, on a platform with a
+compatible SaxonC wheel:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/gutter --summary tests/fixtures/manual.xml
+```
+
+The installed `gutter` command bundles its stylesheet and runs outside the
+checkout. The commands below also work directly from source:
+
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt

@@ -1,0 +1,242 @@
+"""Run the local DocBook audit stylesheet."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import stat
+import sys
+from xml.parsers import expat
+
+from saxonche import PySaxonApiError, PySaxonProcessor
+
+STYLESHEET = Path(__file__).resolve().with_name("audit.xsl")
+ROOTS = {"http://docbook.org/ns/docbook " + name for name in ("book", "article")}
+MAX_BYTES = 32 * 1024 * 1024
+MAX_MANIFEST_BYTES = 64 * 1024
+MAX_DOCUMENTS = 32
+SUMMARY_LIMIT = 8
+
+
+def read_docbook(path, limit=MAX_BYTES, *, corpus=False):
+    with path.open("rb") as file:
+        data = file.read(limit + 1)
+    if len(data) > limit:
+        if corpus:
+            raise ValueError("combined document input exceeds 32 MiB")
+        raise ValueError("input exceeds 32 MiB")
+    text = data.decode("utf-8-sig")
+    parser = expat.ParserCreate(encoding="UTF-8", namespace_separator=" ")
+    root = None
+
+    def no_doctype(*_):
+        raise ValueError("DOCTYPE declarations are not accepted")
+
+    def first_element(name, _attributes):
+        nonlocal root
+        if root is None:
+            root = name
+            if root not in ROOTS:
+                raise ValueError("expected a DocBook 5 book or article")
+
+    def utf8_only(_version, encoding, _standalone):
+        if encoding is not None and encoding.casefold() not in ("utf-8", "utf8"):
+            raise ValueError("input must declare UTF-8 or omit the encoding")
+
+    parser.XmlDeclHandler = utf8_only
+    parser.StartElementHandler = first_element
+    parser.StartDoctypeDeclHandler = no_doctype
+    parser.Parse(text, True)
+    return text, len(data)
+
+
+def read_revision(path, role):
+    try:
+        return read_docbook(path)[0]
+    except (ValueError, OSError, expat.ExpatError) as error:
+        raise ValueError(f"{role} input: {error}") from error
+
+
+def unique_fields(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError(f"duplicate manifest field {key!r}")
+        result[key] = value
+    return result
+
+
+def document_paths(manifest):
+    if not manifest.is_file():
+        raise ValueError("manifest must be a regular file")
+    with manifest.open("rb") as file:
+        data = file.read(MAX_MANIFEST_BYTES + 1)
+    if len(data) > MAX_MANIFEST_BYTES:
+        raise ValueError("manifest exceeds 64 KiB")
+    try:
+        config = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_fields)
+    except RecursionError as error:
+        raise ValueError("manifest is nested too deeply") from error
+    if not isinstance(config, dict) or set(config) != {"documents"} or not isinstance(config["documents"], list):
+        raise ValueError("manifest must contain only a documents array")
+    names = config["documents"]
+    if not 1 <= len(names) <= MAX_DOCUMENTS:
+        raise ValueError(f"manifest must list 1 to {MAX_DOCUMENTS} documents")
+
+    root = manifest.parent.resolve()
+    paths = {}
+    identities = {}
+    for name in names:
+        if not isinstance(name, str):
+            raise ValueError("document paths must be strings")
+        parts = name.split("/")
+        if (not name.isprintable() or any(ch in name for ch in "\\:#?%")
+                or any(part in ("", ".", "..") for part in parts)):
+            raise ValueError(f"noncanonical document path {name!r}")
+        if name in paths:
+            raise ValueError(f"duplicate document path {name!r}")
+        try:
+            path = root.joinpath(*parts).resolve(strict=True)
+            if not path.is_relative_to(root):
+                raise ValueError("resolves outside the manifest directory")
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("not a regular file")
+        except (OSError, RuntimeError, ValueError) as error:
+            raise ValueError(f"document {name!r}: {error}") from error
+        identity = info.st_dev, info.st_ino
+        if identity in identities:
+            raise ValueError(f"document {name!r} names the same file as {identities[identity]!r}")
+        identities[identity] = name
+        paths[name] = path
+    return sorted(paths.items())
+
+
+def read_corpus(manifest):
+    remaining = MAX_BYTES
+    documents = []
+    for name, path in document_paths(manifest):
+        try:
+            xml, size = read_docbook(path, remaining, corpus=True)
+        except (ValueError, OSError, expat.ExpatError) as error:
+            raise ValueError(f"document {name!r}: {error}") from error
+        remaining -= size
+        documents.append((name, xml))
+    return documents
+
+
+def read_corpus_revision(path, role):
+    try:
+        return read_corpus(path)
+    except (ValueError, OSError, expat.ExpatError) as error:
+        raise ValueError(f"{role} corpus: {error}") from error
+
+
+def corpus_map(processor, documents):
+    sources = {name: processor.parse_xml(xml_text=xml) for name, xml in documents}
+    return sources, processor.make_map2(sources, encoding="UTF-8")
+
+
+def compile_audit(processor, locations):
+    executable = processor.new_xslt30_processor().compile_stylesheet(
+        stylesheet_file=str(STYLESHEET)
+    )
+    if locations:
+        executable.set_parameter("include-locations", processor.make_boolean_value(True))
+    return executable
+
+
+def audit_corpus(documents, locations):
+    entries = []
+    with PySaxonProcessor(license=False) as processor:
+        executable = compile_audit(processor, locations)
+        sources, corpus = corpus_map(processor, documents)
+        executable.set_parameter("corpus", corpus)
+        for name, source in sources.items():
+            executable.set_parameter("source-path", processor.make_string_value(name))
+            result = json.loads(executable.transform_to_string(xdm_node=source))
+            entries.append({"path": name, "report": result})
+    result = {"format": 3, "kind": "corpus", "documents": entries}
+    return json.dumps(result, ensure_ascii=False, indent=2), result
+
+
+def compare_corpora(current, baseline, locations):
+    with PySaxonProcessor(license=False) as processor:
+        executable = compile_audit(processor, locations)
+        _, current_map = corpus_map(processor, current)
+        _, baseline_map = corpus_map(processor, baseline)
+        executable.set_parameter("corpus", current_map)
+        executable.set_parameter("baseline-corpus", baseline_map)
+        report = executable.call_template_returning_string("compare-corpora")
+    return report, json.loads(report)
+
+
+def audit_document(current, baseline, locations):
+    with PySaxonProcessor(license=False) as processor:
+        executable = compile_audit(processor, locations)
+        source = processor.parse_xml(xml_text=current)
+        if baseline is not None:
+            executable.set_parameter("baseline", processor.parse_xml(xml_text=baseline))
+        report = executable.transform_to_string(xdm_node=source)
+    return report, json.loads(report)
+
+
+def finding_label(count):
+    return f"{count} finding" if count == 1 else f"{count} findings"
+
+
+def emit_report(rendered, result, input_name, summary):
+    comparison = result.get("kind") in ("comparison", "corpus-comparison")
+    key = "introduced" if comparison else "findings"
+    entries = result.get("documents", [{"path": input_name, "report": result}])
+    affected = [(entry["path"], entry["report"][key])
+                for entry in entries if entry["report"][key]]
+    sys.stdout.write(rendered + "\n")
+    if summary:
+        active_count = sum(len(findings) for _, findings in affected)
+        if comparison:
+            persisting = sum(len(entry["report"]["persisting"]) for entry in entries)
+            resolved = sum(len(entry["report"]["resolved"]) for entry in entries)
+            detail = f"{active_count} introduced, {persisting} persisting, {resolved} resolved"
+        else:
+            detail = finding_label(active_count)
+        print(f"gutter: {detail}; {len(affected)} of {len(entries)} documents affected", file=sys.stderr)
+        for path, findings in affected[:SUMMARY_LIMIT]:
+            count = len(findings)
+            detail = f"{count} introduced" if comparison else finding_label(count)
+            codes = Counter(finding["code"] for finding in findings)
+            breakdown = ", ".join(f"{code}: {codes[code]}" for code in sorted(codes))
+            print(f"  {json.dumps(path)}: {detail} ({breakdown})", file=sys.stderr)
+        if len(affected) > SUMMARY_LIMIT:
+            hidden = len(affected) - SUMMARY_LIMIT
+            noun = "document" if hidden == 1 else "documents"
+            print(f"  {hidden} more affected {noun}; see JSON for details", file=sys.stderr)
+    return int(bool(affected))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--baseline", type=Path, help="only fail for findings introduced since this manual")
+    mode.add_argument("--corpus", action="store_true", help="audit the documents listed in a JSON manifest")
+    parser.add_argument("--baseline-corpus", type=Path, help="compare with an older manifest (requires --corpus)")
+    parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
+    parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
+    parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
+    args = parser.parse_args()
+    if args.baseline_corpus is not None and not args.corpus:
+        parser.error("--baseline-corpus requires --corpus")
+    try:
+        if args.baseline_corpus is not None:
+            current = read_corpus_revision(args.input, "current")
+            baseline = read_corpus_revision(args.baseline_corpus, "baseline")
+            report, result = compare_corpora(current, baseline, args.locations)
+        elif args.corpus:
+            report, result = audit_corpus(read_corpus(args.input), args.locations)
+        else:
+            current = read_revision(args.input, "current")
+            baseline = read_revision(args.baseline, "baseline") if args.baseline is not None else None
+            report, result = audit_document(current, baseline, args.locations)
+    except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
+        print(f"gutter: {error}", file=sys.stderr)
+        return 2
+    return emit_report(report, result, args.input.name, args.summary)

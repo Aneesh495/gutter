@@ -91,3 +91,22 @@ XLink separately. A schema-aware validator already detects dangling IDREFs;
 Gutter is not intended to replace that check. The release workflow needs a
 different answer: which findings are new, which unchanged sections depend
 on the affected anchors, and what can be fixed before publication.
+
+## Distribution boundary
+
+`gutter.py` is a checkout launcher. The installed `gutter` entry point and
+the launcher both call `gutter_audit.cli:main`. The XSLT is shipped once, next
+to that module, so compilation never depends on the caller's directory.
+Report generation and comparisons still execute in XSLT; packaging does
+not introduce a second implementation.
+
+With pip and setuptools 70 or later installed, the distribution check
+builds a wheel from the source archive, installs it in a fresh environment
+without an index, and compares the installed command's stdout, stderr and
+status against the source launcher for six cases. Prepare the wheelhouse
+before running the offline check:
+
+```sh
+python -m pip download -r requirements.txt -d wheelhouse
+python tools/verify_distribution.py --wheelhouse wheelhouse
+```
