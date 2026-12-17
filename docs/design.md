@@ -32,6 +32,16 @@ missing destination and a missing label can both be reported for the
 same `xref`, even when their IDs are identical. Labels do not change
 the `references` count or the identity of existing destination findings.
 
+Callout labels are different from link labels: each token in
+`callout/@arearefs` names a mark on a listing or graphic. Tokenization
+uses XML whitespace. The same document key detects missing or ambiguous
+tokens; a unique match must be an `area`, `areaset`, or `co`. A bad ID
+is never passed to any resolver. A blank attribute has an empty target
+in its finding, and a missing attribute is outside this rule. Callout
+findings follow label findings in document and token order; repeated bad
+tokens are compared as separate occurrences. Their paths remain those
+of the referencing callout, not of the referenced marks.
+
 Comparison audits each revision independently. A finding's signature is the
 ordered tuple of code, target ID, and nearest source ID. Each match
 consumes one occurrence; repeating the same bad link counts

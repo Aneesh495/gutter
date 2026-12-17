@@ -135,3 +135,53 @@ class Fragments(unittest.TestCase):
         self.assertEqual(comparison["resolved"], [
             {"code": "missing-label", "target": "wording", "source": "source"},
         ])
+
+    def test_callout_checks_each_local_mark_and_its_kind(self):
+        body = (
+            '<section xml:id="source"><programlisting>'
+            '<co xml:id="inline"/><co xml:id="dupe"/></programlisting>'
+            '<programlistingco><areaspec>'
+            '<areaset xml:id="set"><area xml:id="spot" coords="1 2"/></areaset>'
+            '<area xml:id="dupe" coords="2 3"/></areaspec><programlisting/>'
+            '</programlistingco><para xml:id="paragraph"/>'
+            '<f:co xml:id="foreign"/><calloutlist>'
+            '<callout arearefs=" inline&#9; set&#10;spot missing dupe paragraph foreign other.xml#inline ">'
+            '<para>Several marks</para></callout>'
+            '<callout arearefs="&#9; "><para>Empty list</para></callout>'
+            '<f:callout arearefs="ignored"/><callout><para>No list</para></callout>'
+            '</calloutlist></section>'
+        )
+        status, report = self.audit(body, locations=True)
+        self.assertEqual(status, 1)
+        self.assertEqual(report["references"], 0)
+        findings = report["findings"]
+        self.assertEqual(findings[0]["code"], "duplicate-anchor")
+        self.assertEqual([(f["code"], f["target"], f["source"]) for f in findings[1:]], [
+            ("missing-callout-area", "missing", "source"),
+            ("ambiguous-callout-area", "dupe", "source"),
+            ("wrong-callout-area-kind", "paragraph", "source"),
+            ("missing-callout-area", "foreign", "source"),
+            ("invalid-callout-area-id", "other.xml#inline", "source"),
+            ("empty-callout-areas", "", "source"),
+        ])
+        for finding in findings[1:-1]:
+            self.assertTrue(finding["locations"][0].endswith("}callout[1]"))
+        self.assertTrue(findings[-1]["locations"][0].endswith("}callout[2]"))
+
+    def test_callout_comparison_tracks_each_mark_and_repeated_occurrence(self):
+        before = ('<programlisting><co xml:id="existing"/></programlisting>'
+                  '<calloutlist><callout xml:id="source" arearefs="known-gap existing">'
+                  '<para>Description</para></callout></calloutlist>')
+        after = before.replace('xml:id="existing"', 'xml:id="replaced"')
+        after = after.replace('</calloutlist>', '<callout xml:id="extra" arearefs="elsewhere elsewhere">'
+                              '<para>Another callout</para></callout></calloutlist>')
+        status, report = self.audit(after, baseline=before)
+        self.assertEqual(status, 1)
+        self.assertEqual([(f["target"], f["source"]) for f in report["persisting"]],
+                         [("known-gap", "source")])
+        self.assertEqual([(f["target"], f["source"]) for f in report["introduced"]],
+                         [("existing", "source"), ("elsewhere", "extra"), ("elsewhere", "extra")])
+        self.assertEqual(report["resolved"], [])
+        status, reverse = self.audit(before, baseline=after)
+        self.assertEqual(status, 0)
+        self.assertEqual(reverse["resolved"], report["introduced"])

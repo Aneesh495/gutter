@@ -147,3 +147,20 @@ class CorpusComparison(unittest.TestCase):
         self.assertEqual(by_path["index.xml"]["introduced"], [
             {"code": "missing-label", "target": "caption", "source": "p"},
         ])
+
+    def test_callout_mark_does_not_resolve_in_a_different_manifest_document(self):
+        callout = ('<calloutlist><callout arearefs="mark"><para>Explanation</para>'
+                   '</callout></calloutlist>')
+        mark = '<programlisting><co xml:id="mark"/></programlisting>'
+        self.put(self.old, "source.xml", mark + callout)
+        self.put(self.new, "source.xml", callout)
+        self.put(self.new, "other.xml", mark)
+        self.manifest(self.old, "source.xml")
+        self.manifest(self.new, "source.xml", "other.xml")
+        result = self.compare()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        reports = {e["path"]: e["report"] for e in json.loads(result.stdout)["documents"]}
+        self.assertEqual(reports["source.xml"]["introduced"], [
+            {"code": "missing-callout-area", "target": "mark", "source": None},
+        ])
+        self.assertEqual(reports["other.xml"]["introduced"], [])

@@ -71,6 +71,36 @@
     </xsl:if>
   </xsl:function>
 
+  <xsl:function name="g:callout-findings" as="map(*)*">
+    <xsl:param name="callout" as="element(db:callout)"/>
+    <xsl:param name="document" as="document-node()"/>
+    <xsl:variable name="source" select="$callout/ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)"/>
+    <xsl:variable name="ids" select="tokenize(normalize-space($callout/@arearefs), '\s+')"/>
+    <!-- A present but blank IDREFS list has no usable mark. -->
+    <xsl:for-each select="if (exists($ids)) then $ids else ''">
+      <xsl:variable name="target" select="."/>
+      <xsl:variable name="code" as="xs:string?">
+        <xsl:choose>
+          <xsl:when test="$target eq ''"><xsl:sequence select="'empty-callout-areas'"/></xsl:when>
+          <xsl:when test="not($target castable as xs:NCName)">
+            <xsl:sequence select="'invalid-callout-area-id'"/>
+          </xsl:when>
+          <xsl:otherwise>
+            <xsl:variable name="marks" select="key('anchors', $target, $document)"/>
+            <xsl:sequence select="if (empty($marks)) then 'missing-callout-area'
+              else if (count($marks) gt 1) then 'ambiguous-callout-area'
+              else if (not($marks[self::db:co or self::db:area or self::db:areaset]))
+                then 'wrong-callout-area-kind'
+              else ()"/>
+          </xsl:otherwise>
+        </xsl:choose>
+      </xsl:variable>
+      <xsl:if test="exists($code)">
+        <xsl:sequence select="g:locate(map {'code': $code, 'target': $target, 'source': $source}, $callout)"/>
+      </xsl:if>
+    </xsl:for-each>
+  </xsl:function>
+
   <xsl:function name="g:audit" as="map(*)">
     <xsl:param name="document" as="document-node()"/>
     <xsl:param name="corpus" as="map(xs:string, document-node())"/>
@@ -129,6 +159,7 @@
           }, .)"/>
         </xsl:if>
       </xsl:for-each>
+      <xsl:sequence select="$document//db:callout[@arearefs] ! g:callout-findings(., $document)"/>
     </xsl:variable>
     <xsl:sequence select="map {
       'format': $report-format, 'anchors': count($anchors), 'references': count($links),

@@ -1,0 +1,10 @@
+<article xmlns="http://docbook.org/ns/docbook" version="5.2">
+  <title>Importing a catalogue</title>
+  <programlisting>catalogue import <co xml:id="import"/> --quiet
+catalogue report <co xml:id="report-renamed"/></programlisting>
+  <calloutlist>
+    <callout arearefs="import report">
+      <para>Both commands print their result without changing the local catalogue.</para>
+    </callout>
+  </calloutlist>
+</article>

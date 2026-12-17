@@ -86,6 +86,7 @@ def verify(wheelhouse):
             (("--summary", "--locations", "--corpus", "--baseline-corpus",
               "fixtures/corpus-baseline/manifest.json", "fixtures/corpus/manifest.json"), 1),
             (("--summary", "--locations", "fixtures/xref-label.xml"), 1),
+            (("--summary", "--locations", "fixtures/callout-areas.xml"), 1),
             (("--summary", "fixtures/nonexistent.xml"), 2),
         )
         for args, code in cases:
