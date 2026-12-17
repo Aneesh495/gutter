@@ -1,5 +1,6 @@
 """Run the local DocBook audit stylesheet."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import stat
@@ -13,6 +14,7 @@ ROOTS = {"http://docbook.org/ns/docbook " + name for name in ("book", "article")
 MAX_BYTES = 32 * 1024 * 1024
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_DOCUMENTS = 32
+SUMMARY_LIMIT = 8
 
 
 def read_docbook(path, limit=MAX_BYTES, *, corpus=False):
@@ -153,9 +155,8 @@ def audit_corpus(documents, locations):
             executable.set_parameter("source-path", processor.make_string_value(name))
             result = json.loads(executable.transform_to_string(xdm_node=source))
             entries.append({"path": name, "report": result})
-    sys.stdout.write(json.dumps({"format": 3, "kind": "corpus", "documents": entries},
-                                ensure_ascii=False, indent=2) + "\n")
-    return int(any(entry["report"]["findings"] for entry in entries))
+    result = {"format": 3, "kind": "corpus", "documents": entries}
+    return json.dumps(result, ensure_ascii=False, indent=2), result
 
 
 def compare_corpora(current, baseline, locations):
@@ -166,9 +167,50 @@ def compare_corpora(current, baseline, locations):
         executable.set_parameter("corpus", current_map)
         executable.set_parameter("baseline-corpus", baseline_map)
         report = executable.call_template_returning_string("compare-corpora")
-    result = json.loads(report)
-    sys.stdout.write(report + "\n")
-    return int(any(entry["report"]["introduced"] for entry in result["documents"]))
+    return report, json.loads(report)
+
+
+def audit_document(current, baseline, locations):
+    with PySaxonProcessor(license=False) as processor:
+        executable = compile_audit(processor, locations)
+        source = processor.parse_xml(xml_text=current)
+        if baseline is not None:
+            executable.set_parameter("baseline", processor.parse_xml(xml_text=baseline))
+        report = executable.transform_to_string(xdm_node=source)
+    return report, json.loads(report)
+
+
+def finding_label(count):
+    return f"{count} finding" if count == 1 else f"{count} findings"
+
+
+def emit_report(rendered, result, input_name, summary):
+    comparison = result.get("kind") in ("comparison", "corpus-comparison")
+    key = "introduced" if comparison else "findings"
+    entries = result.get("documents", [{"path": input_name, "report": result}])
+    affected = [(entry["path"], entry["report"][key])
+                for entry in entries if entry["report"][key]]
+    sys.stdout.write(rendered + "\n")
+    if summary:
+        active_count = sum(len(findings) for _, findings in affected)
+        if comparison:
+            persisting = sum(len(entry["report"]["persisting"]) for entry in entries)
+            resolved = sum(len(entry["report"]["resolved"]) for entry in entries)
+            detail = f"{active_count} introduced, {persisting} persisting, {resolved} resolved"
+        else:
+            detail = finding_label(active_count)
+        print(f"gutter: {detail}; {len(affected)} of {len(entries)} documents affected", file=sys.stderr)
+        for path, findings in affected[:SUMMARY_LIMIT]:
+            count = len(findings)
+            detail = f"{count} introduced" if comparison else finding_label(count)
+            codes = Counter(finding["code"] for finding in findings)
+            breakdown = ", ".join(f"{code}: {codes[code]}" for code in sorted(codes))
+            print(f"  {json.dumps(path)}: {detail} ({breakdown})", file=sys.stderr)
+        if len(affected) > SUMMARY_LIMIT:
+            hidden = len(affected) - SUMMARY_LIMIT
+            noun = "document" if hidden == 1 else "documents"
+            print(f"  {hidden} more affected {noun}; see JSON for details", file=sys.stderr)
+    return int(bool(affected))
 
 
 def main():
@@ -178,6 +220,7 @@ def main():
     mode.add_argument("--corpus", action="store_true", help="audit the documents listed in a JSON manifest")
     parser.add_argument("--baseline-corpus", type=Path, help="compare with an older manifest (requires --corpus)")
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
+    parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
     if args.baseline_corpus is not None and not args.corpus:
@@ -186,23 +229,17 @@ def main():
         if args.baseline_corpus is not None:
             current = read_corpus_revision(args.input, "current")
             baseline = read_corpus_revision(args.baseline_corpus, "baseline")
-            return compare_corpora(current, baseline, args.locations)
-        if args.corpus:
-            return audit_corpus(read_corpus(args.input), args.locations)
-        xml = read_revision(args.input, "current")
-        baseline = read_revision(args.baseline, "baseline") if args.baseline is not None else None
-        with PySaxonProcessor(license=False) as processor:
-            executable = compile_audit(processor, args.locations)
-            source = processor.parse_xml(xml_text=xml)
-            if baseline is not None:
-                executable.set_parameter("baseline", processor.parse_xml(xml_text=baseline))
-            report = executable.transform_to_string(xdm_node=source)
-        result = json.loads(report)
+            report, result = compare_corpora(current, baseline, args.locations)
+        elif args.corpus:
+            report, result = audit_corpus(read_corpus(args.input), args.locations)
+        else:
+            current = read_revision(args.input, "current")
+            baseline = read_revision(args.baseline, "baseline") if args.baseline is not None else None
+            report, result = audit_document(current, baseline, args.locations)
     except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
         print(f"gutter: {error}", file=sys.stderr)
         return 2
-    sys.stdout.write(report + "\n")
-    return int(bool(result["introduced" if args.baseline is not None else "findings"]))
+    return emit_report(report, result, args.input.name, args.summary)
 
 
 if __name__ == "__main__":
