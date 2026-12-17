@@ -1,0 +1,118 @@
+"""Build from an sdist and compare an offline-installed CLI with the checkout."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import venv
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures"
+
+
+def run(args, cwd, env, *, check=True):
+    return subprocess.run(
+        [str(arg) for arg in args],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        check=check,
+        timeout=120,
+    )
+
+
+def verify(wheelhouse):
+    env = {
+        key: value for key, value in os.environ.items()
+        if key.upper() not in {"PYTHONPATH", "PYTHONHOME"}
+        and not key.upper().startswith("PIP_")
+    }
+    env.update(
+        PIP_CONFIG_FILE=os.devnull, PIP_NO_INDEX="1",
+        PIP_DISABLE_PIP_VERSION_CHECK="1", PYTHONNOUSERSITE="1",
+    )
+    with tempfile.TemporaryDirectory(prefix="gutter-dist-") as directory:
+        work = Path(directory)
+        source = work / "source"
+        shutil.copytree(
+            ROOT, source,
+            ignore=shutil.ignore_patterns(
+                ".git", ".venv", "__pycache__", "*.egg-info", "dist", "build", "wheelhouse",
+            ),
+        )
+        distributions = work / "distribution"
+        distributions.mkdir()
+        run(
+            [sys.executable, "-c",
+             "from setuptools.build_meta import build_sdist; import sys; build_sdist(sys.argv[1])",
+             distributions],
+            source, env,
+        )
+        sdist, = distributions.glob("*.tar.gz")
+        run(
+            [sys.executable, "-m", "pip", "wheel", "--no-index", "--no-build-isolation",
+             "--no-deps", "--wheel-dir", distributions, sdist],
+            work, env,
+        )
+        wheel, = distributions.glob("*.whl")
+        with ZipFile(wheel) as archive:
+            stylesheet_path = "gutter_audit/audit.xsl"
+            if stylesheet_path not in archive.namelist():
+                raise AssertionError("the wheel is missing its audit stylesheet")
+            stylesheet = archive.read(stylesheet_path)
+            if stylesheet != (ROOT / stylesheet_path).read_bytes():
+                raise AssertionError("the wheel contains the wrong audit stylesheet")
+
+        venv.EnvBuilder(with_pip=True).create(work / "installed")
+        scripts = work / "installed" / ("Scripts" if os.name == "nt" else "bin")
+        python = scripts / ("python.exe" if os.name == "nt" else "python")
+        command = scripts / ("gutter.exe" if os.name == "nt" else "gutter")
+        run(
+            [python, "-m", "pip", "install", "--no-index", "--find-links", wheelhouse, wheel],
+            work, env,
+        )
+        shutil.copytree(FIXTURES, work / "fixtures")
+        # Neither invocation depends on cwd being a checkout. The console
+        # command is exercised with no inherited import path.
+        cases = (
+            (("fixtures/manual.xml",), 0),
+            (("--baseline", "fixtures/manual.xml", "fixtures/manual.xml"), 0),
+            (("--locations", "--baseline", "fixtures/manual.xml", "fixtures/manual-revised.xml"), 1),
+            (("--locations", "--corpus", "fixtures/corpus/manifest.json"), 1),
+            (("--summary", "--locations", "--corpus", "--baseline-corpus",
+              "fixtures/corpus-baseline/manifest.json", "fixtures/corpus/manifest.json"), 1),
+            (("--summary", "fixtures/nonexistent.xml"), 2),
+        )
+        for args, code in cases:
+            checkout = run([python, ROOT / "gutter.py", *args], work, env, check=False)
+            installed = run([command, *args], work, env, check=False)
+            expected = (code, checkout.stdout, checkout.stderr)
+            actual = (installed.returncode, installed.stdout, installed.stderr)
+            if checkout.returncode != code or actual != expected:
+                raise AssertionError(
+                    f"CLI parity failed for {args}: checkout={checkout!r}, installed={installed!r}"
+                )
+        print(f"{sdist.name} → {wheel.name}: offline install; {len(cases)} CLI parity checks passed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wheelhouse", type=Path, required=True, help="directory holding SaxonC wheels")
+    args = parser.parse_args()
+    if not args.wheelhouse.is_dir():
+        parser.error("--wheelhouse must point to an existing directory")
+    try:
+        verify(args.wheelhouse.resolve())
+    except subprocess.CalledProcessError as error:
+        sys.stderr.buffer.write(error.stdout)
+        sys.stderr.buffer.write(error.stderr)
+        return error.returncode
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gutter-docbook"
+version = "0.1.0"
+description = "Audit DocBook cross-references and report what changed between revisions"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["saxonche==12.10.0"]
+
+[project.scripts]
+gutter = "gutter_audit.cli:main"
+
+[tool.setuptools]
+packages = ["gutter_audit"]
+
+[tool.setuptools.package-data]
+gutter_audit = ["audit.xsl"]
