@@ -18,12 +18,15 @@ class CorpusSarif(unittest.TestCase):
         self.docs.mkdir()
         self.manifest = self.docs / "manifest.json"
 
-    def write_files(self, files):
+    def write_files(self, files, *, directory=None):
+        folder = self.docs if directory is None else self.root / directory
+        manifest = folder / "manifest.json"
         for name, body in files.items():
-            path = self.docs / name
+            path = folder / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(article(body), encoding="utf-8")
-        self.manifest.write_text(json.dumps({"documents": list(files)}), encoding="utf-8")
+        manifest.write_text(json.dumps({"documents": list(files)}), encoding="utf-8")
+        return manifest
 
     def cli(self, *args):
         return subprocess.run(
@@ -105,8 +108,6 @@ class CorpusSarif(unittest.TestCase):
         self.write_files({"a.xml": '<para/>'})
         cases = (
             (("--sarif", str(self.docs / "a.xml")), "--sarif requires a corpus audit"),
-            (("--sarif", "--corpus", "--baseline-corpus", str(self.manifest),
-              str(self.manifest)), "--sarif requires a corpus audit"),
             (("--sarif", "--corpus", "--source-lines", str(self.manifest)), "--sarif supplies its own source locations"),
             (("--sarif", "--corpus", "--locations", str(self.manifest)), "--sarif supplies its own source locations"),
         )
@@ -116,6 +117,88 @@ class CorpusSarif(unittest.TestCase):
                 self.assertEqual(completed.returncode, 2)
                 self.assertIn(diagnostic, completed.stderr)
                 self.assertEqual(completed.stdout, "")
+
+    def compare(self, baseline, *args):
+        return self.audit("--baseline-corpus", str(baseline), "--summary", *args)
+
+    def baseline(self, files):
+        return self.write_files(files, directory="baseline")
+
+    def test_comparison_uses_current_locations_and_baseline_only_evidence(self):
+        old = self.baseline({
+            "guide.xml": '\n<xref linkend="persist"/>\n<xref linkend="fixed"/>',
+            "retired chapter.xml": '\n\n<xref linkend="retired"/>',
+        })
+        self.write_files({
+            "guide.xml": '\n\n\n<xref linkend="persist"/>\n<xref linkend="introduced"/>',
+            "added.xml": '\n<xref linkend="fresh"/>',
+        })
+        actual = self.compare(old, "--sarif")
+        native = self.compare(old, "--source-lines")
+        self.assertEqual((actual.returncode, actual.stderr), (1, native.stderr))
+        self.assertEqual(
+            [(v["baselineState"], v.get("locations", [{}])[0].get("physicalLocation"))
+             for v in json.loads(actual.stdout)["runs"][0]["results"]],
+            [
+                ("new", {"artifactLocation": {"uri": "added.xml"}, "region": {"startLine": 2}}),
+                ("new", {"artifactLocation": {"uri": "guide.xml"}, "region": {"startLine": 5}}),
+                ("unchanged", {"artifactLocation": {"uri": "guide.xml"}, "region": {"startLine": 4}}),
+                ("absent", None),
+                ("absent", None),
+            ],
+        )
+        absent = [v for v in json.loads(actual.stdout)["runs"][0]["results"]
+                  if v["baselineState"] == "absent"]
+        self.assertTrue(all("locations" not in v and "relatedLocations" not in v for v in absent))
+        self.assertEqual([v["properties"]["gutterBaselineSource"] for v in absent], [
+            {"uri": "guide.xml", "lines": [3]},
+            {"uri": "retired%20chapter.xml", "lines": [3]},
+        ])
+        self.assertNotIn(str(self.root), actual.stdout)
+        self.assertNotIn("baselineState", native.stdout)
+
+    def test_duplicate_magnitude_changes_are_updated_but_only_worsening_fails(self):
+        old = self.baseline({
+            "same.xml": '<anchor xml:id="x"/>\n<para xml:id="x"/>\n<section xml:id="x"/>',
+        })
+        for size, expected in ((2, 0), (3, 0), (4, 1)):
+            with self.subTest(size=size):
+                self.write_files({"same.xml": '\n'.join(['<anchor xml:id="x"/>'] * size)})
+                result = self.compare(old, "--sarif")
+                native = self.compare(old)
+                self.assertEqual((result.returncode, result.stderr), (expected, native.stderr))
+                entry, = json.loads(result.stdout)["runs"][0]["results"]
+                self.assertEqual(entry["baselineState"], "unchanged" if size == 3 else "updated")
+                self.assertEqual(len(entry["relatedLocations"]), size - 1)
+
+    def test_occurrences_preserve_native_counts_and_determinism(self):
+        old = self.baseline({
+            "guide.xml": '\n<xref linkend="repeat"/>\n<xref linkend="repeat"/>',
+            "intro.xml": '<para/>',
+        })
+        self.write_files({"intro.xml": '<para/>', "guide.xml": '<xref linkend="repeat"/>'})
+        reduced = self.compare(old, "--sarif")
+        self.assertEqual(reduced.returncode, 0, reduced.stderr)
+        self.assertIn("0 introduced, 1 persisting, 1 resolved", reduced.stderr)
+        live, absent = json.loads(reduced.stdout)["runs"][0]["results"]
+        self.assertEqual((live["baselineState"], absent["baselineState"]), ("unchanged", "absent"))
+        self.assertEqual(absent["properties"]["gutterBaselineSource"]["lines"], [3])
+        self.manifest.write_text('{"documents":["guide.xml","intro.xml"]}', encoding="utf-8")
+        self.assertEqual(self.compare(old, "--sarif").stdout, reduced.stdout)
+        self.write_files({"intro.xml": '<para/>',
+                          "guide.xml": '<xref linkend="repeat"/>\n' * 3})
+        grown = self.compare(old, "--sarif")
+        self.assertEqual(grown.returncode, 1, grown.stderr)
+        self.assertEqual([v["baselineState"] for v in json.loads(grown.stdout)["runs"][0]["results"]],
+                         ["new", "unchanged", "unchanged"])
+
+    def test_invalid_baseline_produces_no_partial_sarif(self):
+        old = self.baseline({"guide.xml": '<para/>'})
+        self.write_files({"guide.xml": '<xref linkend="broken"/>'})
+        (old.parent / "guide.xml").write_text("<bad>", encoding="utf-8")
+        result = self.compare(old, "--sarif")
+        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertIn("baseline corpus:", result.stderr)
 
 
 if __name__ == "__main__":

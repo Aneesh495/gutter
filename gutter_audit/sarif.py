@@ -39,34 +39,56 @@ def message(finding):
     return {"text": " ".join([LABELS[finding["code"]] + ".", *details])}
 
 
+def result_for(uri, finding, *, state=None):
+    rule = finding["code"]
+    if rule not in RULE_INDEX:
+        raise ValueError(f"SARIF has no rule descriptor for {rule!r}")
+    result = {
+        "ruleId": rule,
+        "ruleIndex": RULE_INDEX[rule],
+        "level": "error",
+        "message": message(finding),
+    }
+    if state is not None:
+        result["baselineState"] = state
+    if state == "absent":
+        # A live SARIF annotation would resolve against the current checkout,
+        # where this path might be different or not exist. Keep old evidence
+        # in metadata deliberately separate from physical locations.
+        result["properties"] = {"gutterBaselineSource": {
+            "uri": uri, "lines": finding["lines"],
+        }}
+        return result
+    first, *related = finding["lines"]
+    result["locations"] = [location(uri, first)]
+    if related:
+        result["relatedLocations"] = [
+            {**location(uri, line), "id": index,
+             "message": {"text": "Another declaration of the same anchor."}}
+            for index, line in enumerate(related, 1)
+        ]
+    return result
+
+
 def render_sarif(report):
-    """Use manifest-relative URIs and one result per native audit finding."""
-    if report.get("format") != 6 or report.get("kind") != "corpus":
-        raise ValueError("SARIF requires a source-located corpus audit")
+    """Use manifest-relative URIs and one result per native finding."""
+    identity = report.get("format"), report.get("kind")
+    if identity not in ((6, "corpus"), (7, "corpus-comparison")):
+        raise ValueError("SARIF requires a source-located corpus audit or comparison")
+    comparison = identity[0] == 7
     results = []
     for entry in report["documents"]:
-        # The corpus has already validated each logical path. Quote individual
-        # URI syntax characters rather than using a host-absolute filename.
+        # Paths have already been validated by the corpus reader.
         uri = quote(entry["path"], safe="/")
-        for finding in entry["report"]["findings"]:
-            rule = finding["code"]
-            if rule not in RULE_INDEX:
-                raise ValueError(f"SARIF has no rule descriptor for {rule!r}")
-            first, *related = finding["lines"]
-            result = {
-                "ruleId": rule,
-                "ruleIndex": RULE_INDEX[rule],
-                "level": "error",
-                "message": message(finding),
-                "locations": [location(uri, first)],
-            }
-            if related:
-                result["relatedLocations"] = [
-                    {**location(uri, line), "id": index,
-                     "message": {"text": "Another declaration of the same anchor."}}
-                    for index, line in enumerate(related, 1)
-                ]
-            results.append(result)
+        detail = entry["report"]
+        if comparison:
+            for group in ("introduced", "persisting"):
+                for finding in detail[group]:
+                    results.append(result_for(uri, finding, state=finding["baseline-state"]))
+            for finding in detail["resolved"]:
+                results.append(result_for(uri, finding, state="absent"))
+        else:
+            results.extend(result_for(uri, finding) for finding in detail["findings"])
     driver = {"name": "Gutter", "rules": [
         {"id": code, "shortDescription": {"text": LABELS[code]}}
         for code in RULES

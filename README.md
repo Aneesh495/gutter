@@ -143,11 +143,27 @@ lines. A broken cross-file link points to the link, not its destination.
 Duplicate anchors produce one result, with later declarations listed as
 related locations. Rule IDs are the same diagnostic codes used by JSON.
 
-A clean audit emits a SARIF log with no results and exits 0. Findings
-exit 1, and invalid input exits 2 without a partial log. The optional
-summary stays on stderr. This flag supplies its own locations, cannot
-be combined with a baseline, and does not upload the log anywhere. Use
-the regular JSON report for revision comparisons.
+To compare two snapshots in the same format:
+
+```sh
+.venv/bin/gutter --corpus --sarif --summary \
+  --baseline-corpus tests/fixtures/corpus-baseline/manifest.json \
+  tests/fixtures/corpus/manifest.json > gutter-diff.sarif
+```
+
+New and persisting results point to the current source. Resolved results
+have `baselineState: "absent"` and store the old relative URI and line
+numbers under `properties.gutterBaselineSource` without generating an
+annotation against the current checkout. A matched duplicate ID with a
+changed declaration count is `updated`; only an increase counts against
+the exit gate. Moving a matched link to another line does not change
+its baseline state.
+
+A clean standalone audit emits no results and exits 0. Comparisons exit
+1 only for native introduced findings, even when the log also contains
+persisting or resolved results. Invalid input exits 2 without a partial
+log. The optional summary stays on stderr. This flag supplies its own
+locations, works with corpus manifests only, and does not upload the log.
 
 The corpus example reports one finding: the link in `intro.xml` still
 points to `sync-clock` in `chapters/setup.xml`, but that anchor is now

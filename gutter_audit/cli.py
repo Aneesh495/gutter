@@ -188,9 +188,11 @@ def audit_corpus(documents, locations):
     return json.dumps(result, ensure_ascii=False, indent=2), result
 
 
-def compare_corpora(current, baseline, locations):
+def compare_corpora(current, baseline, locations, *, baseline_state=False):
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, locations)
+        if baseline_state:
+            executable.set_parameter("include-baseline-state", processor.make_boolean_value(True))
         bind_corpus(processor, executable, current)
         bind_corpus(processor, executable, baseline, prefix="baseline-")
         report = executable.call_template_returning_string("compare-corpora")
@@ -333,14 +335,14 @@ def main():
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
     parser.add_argument("--source-lines", action="store_true",
                         help="include exact element paths and 1-based source lines")
-    parser.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0 for a corpus audit")
+    parser.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0 for a corpus audit or comparison")
     parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
     if args.baseline_corpus is not None and not args.corpus:
         parser.error("--baseline-corpus requires --corpus")
-    if args.sarif and (not args.corpus or args.baseline_corpus is not None):
-        parser.error("--sarif requires a corpus audit without a baseline")
+    if args.sarif and not args.corpus:
+        parser.error("--sarif requires a corpus audit or comparison")
     if args.sarif and (args.locations or args.source_lines):
         parser.error("--sarif supplies its own source locations")
     locations = args.locations or args.source_lines or args.sarif
@@ -349,7 +351,8 @@ def main():
             if args.baseline_corpus is not None:
                 current = read_corpus_revision(args.input, "current")
                 baseline = read_corpus_revision(args.baseline_corpus, "baseline")
-                report, result = compare_corpora(current, baseline, locations)
+                report, result = compare_corpora(
+                    current, baseline, locations, baseline_state=args.sarif)
             else:
                 current = read_corpus(args.input)
                 baseline = None

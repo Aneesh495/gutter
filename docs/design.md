@@ -124,15 +124,17 @@ does not render raw XML attribute values or XPath text. Stdout stays byte
 identical, including when a caller asks for locations. Input failures
 do not print any success or diagnostic summary.
 
-SARIF is an output adapter for format-6 corpus audits, not a second
-engine. The adapter consumes the same findings used to determine exit
-status, with a fixed rule catalog keyed by the stylesheet's diagnostic
-codes. Each result carries one primary source location, and a duplicate
-ID's other declarations are related locations rather than additional
-results. Source URIs encode the manifest's logical paths, not the absolute
-filesystem paths or the link destinations. Neither the adapter nor the
-reporter opens another file. Baseline reporting remains in native JSON
-until comparison-state and baseline-only locations have their own contract.
+SARIF adapts source-located corpus audits and comparisons rather than
+running a second engine. The stylesheet computes revision identity and
+occurrence matching once. A comparison opts into native state metadata for
+the adapter only; JSON contracts and the introduced-only exit status stay
+unchanged. Current findings carry one primary location and, for duplicate
+IDs, related declarations. A matched duplicate with a changed count is
+`updated`, independent of whether the change fails the regression gate.
+An `absent` result has baseline-only URI and line metadata, not a physical
+location that could be mistaken for a current annotation. Source URIs encode
+logical manifest paths, not host paths or link destinations. The adapter
+does not reopen any files.
 
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;
