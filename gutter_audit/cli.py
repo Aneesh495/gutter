@@ -10,6 +10,8 @@ from xml.parsers import expat
 
 from saxonche import PySaxonApiError, PySaxonProcessor
 
+from .sarif import render_sarif
+
 STYLESHEET = Path(__file__).resolve().with_name("audit.xsl")
 ROOTS = {"http://docbook.org/ns/docbook " + name for name in ("book", "article")}
 MAX_BYTES = 32 * 1024 * 1024
@@ -292,7 +294,7 @@ def finding_label(count):
     return f"{count} finding" if count == 1 else f"{count} findings"
 
 
-def emit_report(rendered, result, input_name, summary):
+def emit_report(rendered, result, input_name, summary, *, sarif=False):
     comparison = result.get("kind") in ("comparison", "corpus-comparison")
     key = "introduced" if comparison else "findings"
     entries = result.get("documents", [{"path": input_name, "report": result}])
@@ -317,7 +319,8 @@ def emit_report(rendered, result, input_name, summary):
         if len(affected) > SUMMARY_LIMIT:
             hidden = len(affected) - SUMMARY_LIMIT
             noun = "document" if hidden == 1 else "documents"
-            print(f"  {hidden} more affected {noun}; see JSON for details", file=sys.stderr)
+            output = "SARIF" if sarif else "JSON"
+            print(f"  {hidden} more affected {noun}; see {output} for details", file=sys.stderr)
     return int(bool(affected))
 
 
@@ -330,12 +333,17 @@ def main():
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
     parser.add_argument("--source-lines", action="store_true",
                         help="include exact element paths and 1-based source lines")
+    parser.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0 for a corpus audit")
     parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
     if args.baseline_corpus is not None and not args.corpus:
         parser.error("--baseline-corpus requires --corpus")
-    locations = args.locations or args.source_lines
+    if args.sarif and (not args.corpus or args.baseline_corpus is not None):
+        parser.error("--sarif requires a corpus audit without a baseline")
+    if args.sarif and (args.locations or args.source_lines):
+        parser.error("--sarif supplies its own source locations")
+    locations = args.locations or args.source_lines or args.sarif
     try:
         if args.corpus:
             if args.baseline_corpus is not None:
@@ -346,7 +354,7 @@ def main():
                 current = read_corpus(args.input)
                 baseline = None
                 report, result = audit_corpus(current, locations)
-            if args.source_lines:
+            if args.source_lines or args.sarif:
                 add_corpus_source_lines(result, current, baseline)
         else:
             current = read_revision(args.input, "current")
@@ -354,9 +362,11 @@ def main():
             report, result = audit_document(current, baseline, locations)
             if args.source_lines:
                 add_source_lines(result, current, baseline)
-        if args.source_lines:
+        if args.sarif:
+            report = render_sarif(result)
+        elif args.source_lines:
             report = json.dumps(result, ensure_ascii=False, indent=2)
     except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
         print(f"gutter: {error}", file=sys.stderr)
         return 2
-    return emit_report(report, result, args.input.name, args.summary)
+    return emit_report(report, result, args.input.name, args.summary, sarif=args.sarif)

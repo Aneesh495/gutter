@@ -124,6 +124,16 @@ does not render raw XML attribute values or XPath text. Stdout stays byte
 identical, including when a caller asks for locations. Input failures
 do not print any success or diagnostic summary.
 
+SARIF is an output adapter for format-6 corpus audits, not a second
+engine. The adapter consumes the same findings used to determine exit
+status, with a fixed rule catalog keyed by the stylesheet's diagnostic
+codes. Each result carries one primary source location, and a duplicate
+ID's other declarations are related locations rather than additional
+results. Source URIs encode the manifest's logical paths, not the absolute
+filesystem paths or the link destinations. Neither the adapter nor the
+reporter opens another file. Baseline reporting remains in native JSON
+until comparison-state and baseline-only locations have their own contract.
+
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;
 Gutter is not intended to replace that check. The release workflow needs a
