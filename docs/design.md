@@ -51,8 +51,17 @@ current tree, while resolved diagnostics keep the baseline location.
 No path is executed by the auditor and it makes no claim about an
 editor's line numbering. Format 1 remains the default.
 
-Next: add corpus-aware resolution while preserving source document
-context without making XML link targets perform I/O.
+Corpus manifests are an explicit input boundary, not a crawl. JSON defines
+a bounded list of relative names; those names, not absolute filesystem paths
+or the order of the manifest, label reports. The reader rejects noncanonical
+names, files outside the manifest directory, aliases for the same regular
+file, and inputs over the total byte budget before reporting results. The
+stylesheet still receives individual document nodes without reading a URL.
+Format 3 keeps each file's format-1 or format-2 report intact. Files may
+contain the same IDs because each anchor index is document-scoped.
+
+Next: resolve simple relative references using only that prepared corpus,
+without requesting anything that a link happens to name.
 
 The [DocBook guide](https://tdg.docbook.org/tdg/5.2/ch02) describes IDREF and
 XLink separately. A schema-aware validator already detects dangling IDREFs;
