@@ -69,12 +69,15 @@ in document order. Introduced and persisting diagnostics refer to the
 current tree, while resolved diagnostics keep the baseline location.
 No path is executed by the auditor. Format 1 remains the default.
 
-The single-file format 5 adds one source line per path. Python replays
+Format 5 adds one source line per path. Python replays
 the same validated in-memory text with Expat (not a second file read),
 tracking expanded-name sibling indexes only along prefixes needed by
 the reported locations. A path that fails to resolve prevents the
 report instead of yielding a guessed line. Source lines do not enter
-the comparison signature or change either older format.
+the comparison signature or change the older formats. Corpus formats 6
+and 7 wrap these reports, resolving each path against its own source
+buffer in the appropriate revision. An absent local source in a revision
+never falls back to another path or a fresh file read.
 
 Corpus manifests are an explicit input boundary, not a crawl. JSON defines
 a bounded list of relative names; those names, not absolute filesystem paths

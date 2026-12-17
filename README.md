@@ -32,7 +32,7 @@ python3 -m venv .venv
 .venv/bin/python gutter.py --locations --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python gutter.py --source-lines --baseline tests/fixtures/manual.xml tests/fixtures/manual-revised.xml
 .venv/bin/python gutter.py --locations --corpus tests/fixtures/corpus/manifest.json
-.venv/bin/python gutter.py --locations --corpus \
+.venv/bin/python gutter.py --source-lines --corpus \
   --baseline-corpus tests/fixtures/corpus-baseline/manifest.json tests/fixtures/corpus/manifest.json
 .venv/bin/python -m unittest discover -s tests -v
 ```
@@ -58,7 +58,7 @@ and a parallel `lines` array containing the 1-based line of each
 element's opening `<`, even if the rest of its tag spans multiple lines.
 Resolved findings still point to the baseline, and duplicate anchors
 still list all declarations. This option does not change which findings
-are reported or the exit code. It is not available in corpus mode.
+are reported or the exit code.
 
 A DocBook [`xref`](https://tdg.docbook.org/tdg/5.2/xref.html) can use
 `endterm` to borrow its visible text from a second anchor in the source
@@ -120,6 +120,13 @@ persisting locations point into the current file; resolved locations point
 into the baseline. A rename is a removal and an addition, not a fuzzy match.
 A finding is matched only within the same source path, and cross-file
 findings must also have the same target path and, for named links, the same document name.
+
+Use `--source-lines` with these commands to opt into format 6 for a
+corpus audit or format 7 for a corpus comparison. Each entry contains a
+format-5 report. Its line numbers identify elements in that entry's
+logical source file, not the linked-to file. For a removed source, the
+resolved lines still identify the old file; new findings point to the
+current source even if only the link target changed.
 
 The corpus example reports one finding: the link in `intro.xml` still
 points to `sync-clock` in `chapters/setup.xml`, but that anchor is now
