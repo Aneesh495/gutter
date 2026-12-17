@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a bounded, offline compatibility check on pinned xslTNG guide chapters."""
+"""Run offline compatibility checks on pinned upstream DocBook revisions."""
 
 import argparse
 from collections import Counter
@@ -31,7 +31,18 @@ REVISIONS = {
          "2b74468dd1148b1a66d609a9ae87258741b68f75"),
     ),
 }
-ANCHOR = "titlepages"
+# Source URLs are documented; only these publisher-supplied byte sequences
+# reach the normalizer. Gutter itself continues to reject every DOCTYPE.
+SPEC_ARTICLES = {
+    "baseline": (
+        "cd-01.xml", "8fc83ca0039309afdf7bc3e541b15ba657a265e41222d4848323e6d8a3f5f66d",
+        975, 122,
+    ),
+    "candidate": (
+        "cd-04.xml", "1c12ea53a6c6cd7d98b895d6e94a3c3997394908147618921c21d804be0da6ae",
+        885, 118,
+    ),
+}
 
 
 def require(condition, message):
@@ -49,6 +60,23 @@ def assemble(sources, revision):
         require(oid == expected, f"{revision}/{name}: expected pinned Git blob {expected}")
         book.append(ET.fromstring(content))
     return book
+
+
+def normalize_spec_article(sources, revision):
+    filename, expected, element_count, _ = SPEC_ARTICLES[revision]
+    # These immutable documents have four internal text entities and no
+    # external subsets or includes. Parse only after pinning all input bytes.
+    with (sources / filename).open("rb") as source:
+        content = source.read(64 * 1024 + 1)
+    require(len(content) <= 64 * 1024 and hashlib.sha256(content).hexdigest() == expected,
+            f"{filename}: expected pinned OASIS SHA-256 {expected}")
+    article = ET.fromstring(content)
+    require(article.tag == DOC + "article" and len(list(article.iter())) == element_count,
+            f"{filename}: expected complete DocBook article")
+    require(not any(node.tag.startswith("{http://www.w3.org/2001/XInclude}")
+                    for node in article.iter()), f"{filename}: unexpected include")
+    return article
+
 
 
 def inventory(book):
@@ -129,36 +157,50 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", type=Path, required=True)
     parser.add_argument("--gutter", required=True, help="Path to the installed Gutter CLI")
+    parser.add_argument("--case", choices=("guide", "oasis"), default="guide",
+                        help="Check the xslTNG chapter subset or the complete OASIS drafts")
     args = parser.parse_args()
     ET.register_namespace("", DOC[1:-1])
     ET.register_namespace("xlink", XLINK[1:-1])
     ET.register_namespace("xi", "http://www.w3.org/2001/XInclude")
-    baseline = assemble(args.sources, "baseline")
-    candidate = assemble(args.sources, "candidate")
-    _, _, debt = inventory(baseline)
+    if args.case == "oasis":
+        load = normalize_spec_article
+        anchor, link_count, debt_count = "rfc3023", 3, 0
+        pristine = "upstream-article"
+    else:
+        load = assemble
+        anchor, link_count, debt_count = "titlepages", 2, 21
+        pristine = "upstream-subset"
+    baseline = load(args.sources, "baseline")
+    candidate = load(args.sources, "candidate")
+    old_anchors, old_links, debt = inventory(baseline)
     anchors, links, current_debt = inventory(candidate)
-    require(debt == current_debt and sum(debt.values()) == 21,
-            "pinned subset must retain exactly 21 unresolved references")
-    require(anchors[ANCHOR] == 1 and links[ANCHOR] == 2,
-            "candidate must have one titlepages anchor and two incoming links")
-    change = Counter({ANCHOR: links[ANCHOR]})
+    require(debt == current_debt and sum(debt.values()) == debt_count,
+            f"expected exactly {debt_count} unresolved references in both revisions")
+    require(anchors[anchor] == 1 and links[anchor] == link_count,
+            f"candidate must have one {anchor} anchor and {link_count} incoming links")
+    if args.case == "oasis":
+        require((len(old_anchors), len(anchors)) == tuple(entry[3] for entry in SPEC_ARTICLES.values())
+                and sum(old_links.values()) == sum(links.values()) == 11,
+                "OASIS anchor or reference inventory changed")
+    change = Counter({anchor: link_count})
 
     with tempfile.TemporaryDirectory(prefix="gutter-upstream-") as temporary:
         work = Path(temporary)
         old, _ = snapshot(work, "baseline", baseline)
         good, _ = snapshot(work, "candidate", candidate)
         reports = {
-            "upstream-subset": compare(
-                args.gutter, work, "upstream-subset", old, good, exit_code=0,
+            pristine: compare(
+                args.gutter, work, pristine, old, good, exit_code=0,
                 expected=dict(introduced={}, persisting=debt, resolved={}),
             ),
         }
-        target, = (n for n in candidate.iter() if n.get(ID) == ANCHOR)
-        target.set(ID, "gutter-test-titlepages-renamed")
+        target, = (n for n in candidate.iter() if n.get(ID) == anchor)
+        target.set(ID, f"gutter-test-{anchor}-renamed")
         broken, xml = snapshot(work, "mutated", candidate)
         lines = tuple(i for i, line in enumerate(xml.read_text(encoding="utf-8").splitlines(), 1)
-                      if f'linkend="{ANCHOR}"' in line)
-        require(len(lines) == links[ANCHOR], "each witness link must have its own XML line")
+                      if f'linkend="{anchor}"' in line)
+        require(len(lines) == link_count, "each witness link must have its own XML line")
         reports["anchor-renamed"] = compare(
             args.gutter, work, "anchor-renamed", good, broken, exit_code=1,
             expected=dict(introduced=change, persisting=debt, resolved={}), witness_lines=lines,
