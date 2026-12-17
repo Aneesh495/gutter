@@ -24,6 +24,14 @@ nothing refers to them. Sources are labeled by the nearest DocBook ancestor
 or self with an ID. Anchor-level findings are sorted by ID; link-level
 findings preserve document order.
 
+For DocBook `xref`, `endterm` is a separate lookup in the current
+document's key, even in corpus mode. The referenced element supplies
+the cross-reference text, not its destination. Label findings follow
+destination findings in document order and use their own codes. A
+missing destination and a missing label can both be reported for the
+same `xref`, even when their IDs are identical. Labels do not change
+the `references` count or the identity of existing destination findings.
+
 Comparison audits each revision independently. A finding's signature is the
 ordered tuple of code, target ID, and nearest source ID. Each match
 consumes one occurrence; repeating the same bad link counts
@@ -103,7 +111,7 @@ not introduce a second implementation.
 With pip and setuptools 70 or later installed, the distribution check
 builds a wheel from the source archive, installs it in a fresh environment
 without an index, and compares the installed command's stdout, stderr and
-status against the source launcher for six cases. Prepare the wheelhouse
+status against the source launcher, including a broken label reference. Prepare the wheelhouse
 before running the offline check:
 
 ```sh
