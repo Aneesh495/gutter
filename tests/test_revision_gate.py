@@ -226,6 +226,50 @@ class RevisionGate(unittest.TestCase):
         self.assertEqual([p.name for p in paths.iterdir()], ["summary.txt"])
         self.assertIn("no reports saved", run.stderr)
 
+    def single_gate(self, old, current, folder):
+        reports = self.root / folder
+        run = subprocess.run(
+            ["bash", str(EXAMPLE / "run.sh"), "--single", old, current, str(reports)],
+            cwd=self.root, env={**self.env, "GUTTER": self.env["GUTTER_TEST_BIN"]},
+            capture_output=True, text=True, timeout=30,
+        )
+        return run, reports
+
+    def test_single_manual_gate_matches_summary_and_retains_both_reports(self):
+        original = (ROOT / "tests" / "fixtures" / "manual.xml").read_text(encoding="utf-8")
+        # Keep the original pointer and rename its destination, just as a
+        # documentation-only change might do. Test option-like input names.
+        (self.root / "-baseline manual.xml").write_text(original, encoding="utf-8")
+        (self.root / "-candidate #manual.xml").write_text(
+            original.replace('xml:id="sync-clock"', 'xml:id="renamed-clock"'), encoding="utf-8",
+        )
+        run, reports = self.single_gate("-baseline manual.xml", "-candidate #manual.xml", "one")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertEqual(run.stdout, "")
+        self.assertEqual(run.stderr, (reports / "summary.txt").read_text())
+        self.assertEqual({p.name for p in reports.iterdir()},
+                         {"changes.json", "changes.sarif", "summary.txt"})
+        native = json.loads((reports / "changes.json").read_bytes())
+        self.assertEqual(native["format"], 5)
+        finding, = native["introduced"]
+        self.assertEqual((finding["code"], finding["target"]), ("missing-target", "sync-clock"))
+        line, = finding["lines"]
+        result, = json.loads((reports / "changes.sarif").read_bytes())["runs"][0]["results"]
+        self.assertEqual(result["baselineState"], "new")
+        self.assertEqual(result["locations"][0]["physicalLocation"],
+                         {"artifactLocation": {"uri": "-candidate%20%23manual.xml"},
+                          "region": {"startLine": line}})
+        repaired, _ = self.single_gate("-baseline manual.xml", "-baseline manual.xml", "repaired")
+        self.assertEqual(repaired.returncode, 0, repaired.stderr)
+
+    def test_single_manual_input_error_keeps_only_failure_log(self):
+        fixture = ROOT / "tests" / "fixtures" / "manual.xml"
+        run, reports = self.single_gate(str(fixture), "missing.xml", "failure")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual([p.name for p in reports.iterdir()], ["summary.txt"])
+        self.assertIn("missing.xml", run.stderr)
+        self.assertIn("no reports saved", run.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

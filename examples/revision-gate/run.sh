@@ -2,8 +2,14 @@
 # Save both reports before returning the underlying documentation gate.
 set -euo pipefail
 
+single=false
+if [[ $# == 4 && "$1" == --single ]]; then
+    single=true
+    shift
+fi
 if [[ $# != 3 ]]; then
     printf 'Usage: bash %s BASELINE_MANIFEST CURRENT_MANIFEST REPORT_DIR\n' "$0" >&2
+    printf '       bash %s --single BASELINE_XML CURRENT_XML REPORT_DIR\n' "$0" >&2
     exit 2
 fi
 
@@ -18,7 +24,11 @@ json="$report_dir/changes.json.part"
 sarif="$report_dir/changes.sarif.part"
 trap 'rm -f -- "$json" "$sarif"' EXIT
 command=${GUTTER:-gutter}
-args=(--corpus "--baseline-corpus=$1")
+if "$single"; then
+    args=("--baseline=$1")
+else
+    args=(--corpus "--baseline-corpus=$1")
+fi
 
 fail() {
     printf '%s\n' "$1" >> "$summary"
