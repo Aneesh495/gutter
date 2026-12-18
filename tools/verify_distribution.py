@@ -99,10 +99,19 @@ def verify(wheelhouse):
                 'xml:id="relay-caption"', 'xml:id="new-caption"'),
             encoding="utf-8",
         )
+        terms = work / "fixtures" / "inline-glossary-links.xml"
+        terms.with_name("inline-glossary-renamed.xml").write_text(
+            terms.read_text(encoding="utf-8").replace(
+                'xml:id="thermal"', 'xml:id="heat-cap"'),
+            encoding="utf-8",
+        )
         # Neither invocation depends on cwd being a checkout. The console
         # command is exercised with no inherited import path.
         cases = (
             (("fixtures/manual.xml",), 0),
+            (("--source-lines", "fixtures/inline-glossary-links.xml"), 0),
+            (("--sarif", "--baseline", "fixtures/inline-glossary-links.xml",
+              "fixtures/inline-glossary-renamed.xml"), 1),
             (("--baseline", "fixtures/manual.xml", "fixtures/manual.xml"), 0),
             (("--locations", "--baseline", "fixtures/manual.xml", "fixtures/manual-revised.xml"), 1),
             (("--source-lines", "fixtures/manual.xml"), 0),

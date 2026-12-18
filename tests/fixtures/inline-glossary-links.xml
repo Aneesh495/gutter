@@ -1,0 +1,15 @@
+<article xmlns="http://docbook.org/ns/docbook" xmlns:f="urn:foreign">
+  <title>Field manual</title>
+  <para xml:id="overview">
+    The <firstterm linkend="thermal">thermal limit</firstterm> is measured at the housing.
+    Reset after the <glossterm linkend="thermal">thermal limit</glossterm> clears.
+    The <glossterm baseform="temperature">temperatures</glossterm> are logged.
+    <f:firstterm linkend="foreign">Extension term</f:firstterm>
+  </para>
+  <glossary>
+    <glossentry xml:id="thermal">
+      <glossterm>Thermal limit</glossterm>
+      <glossdef><para>Maximum safe temperature.</para></glossdef>
+    </glossentry>
+  </glossary>
+</article>
