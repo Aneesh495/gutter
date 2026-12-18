@@ -77,3 +77,32 @@ candidate (exit 0). JSON and SARIF agree on their exact source lines.
 
 This is a compatibility test on two named revisions, not a validation of the
 specification's content or a purported error in the original documents.
+
+## Typed references in the xslTNG test books
+
+This optional case audits two complete books from the xslTNG renderer's test
+suite, not production manuscripts. The sources remain upstream. It checks the
+explicit `biblioref/@linkend` in
+[`bibliography.007.xml`](https://github.com/docbook/xslTNG/blob/339da6a19c48bb7d4cefeb16496c539b02de7377/src/test/resources/xml/bibliography.007.xml)
+and the `glossseealso/@otherterm` pointing to `apricot` in
+[`glossary.001.xml`](https://github.com/docbook/xslTNG/blob/339da6a19c48bb7d4cefeb16496c539b02de7377/src/test/resources/xml/glossary.001.xml).
+
+~~~sh
+upstream=/absolute/path/to/xslTNG
+inputs="$(mktemp -d)"
+revision=339da6a19c48bb7d4cefeb16496c539b02de7377
+for file in bibliography.007.xml glossary.001.xml; do
+  git -C "$upstream" show "$revision:src/test/resources/xml/$file" > "$inputs/$file" || exit
+done
+python tools/verify_upstream_docbook.py --case typed --sources "$inputs" --gutter "$PWD/.venv/bin/gutter"
+~~~
+
+For each book the harness reads the pinned Git blob, checks the target's
+element type and its unique incoming reference independently, then replaces
+only the target ID. With the unedited book there are no findings. Each
+renamed ID introduces exactly one typed finding (exit 1); restoring the ID
+resolves it (exit 0). JSON and SARIF are checked against the original source
+line (17 for the bibliography, 82 for the glossary). A repair must not
+annotate the current file at an old location. The original books and their
+processing instructions are kept byte for byte outside the one deliberate
+mutation; the auditor does not resolve the indicated bibliography collection.
