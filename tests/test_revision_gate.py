@@ -81,6 +81,29 @@ class RevisionGate(unittest.TestCase):
         self.assertIn('linkend="signal-reference"', old_diagnostics.read_text().splitlines()[old_line - 1])
         self.assertNotIn(str(self.root), (paths / "changes.sarif").read_text())
 
+    def test_nested_corpus_gate_uses_checkout_relative_sarif_paths(self):
+        old = self.snapshots / "baseline" / "manifest.json"
+        new = self.snapshots / "candidate" / "manifest.json"
+        output = self.root / "nested artifacts"
+        result = subprocess.run(
+            ["bash", str(EXAMPLE / "run.sh"), "--sarif-prefix=docs & notes/manual",
+             str(old), str(new), str(output)],
+            cwd=self.root, env={**self.env, "GUTTER": self.env["GUTTER_TEST_BIN"]},
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        findings = json.loads((output / "changes.sarif").read_bytes())["runs"][0]["results"]
+        by_state = {finding["baselineState"]: finding for finding in findings}
+        location = by_state["new"]["locations"][0]["physicalLocation"]
+        self.assertEqual(location["artifactLocation"]["uri"], "docs%20%26%20notes/manual/index.xml")
+        resolved = by_state["absent"]
+        self.assertNotIn("locations", resolved)
+        self.assertEqual(resolved["properties"]["gutterBaselineSource"]["uri"],
+                         "docs%20%26%20notes/manual/service/diagnostics.xml")
+        report = json.loads((output / "changes.json").read_bytes())
+        self.assertIn("index.xml", {item["path"] for item in report["documents"]})
+        self.assertIn('"index.xml": 1 introduced', result.stderr)
+
     def test_repair_passes_with_existing_findings_and_retains_evidence(self):
         run, paths = self.gate("repaired")
         self.assertEqual(run.returncode, 0, run.stderr)

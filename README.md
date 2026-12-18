@@ -291,6 +291,9 @@ A CI job should save the artifact directory even on a nonzero exit.
 Use read-only snapshots during the comparison. The example invokes Gutter
 once for both formats, so they describe the same loaded documents. It
 needs a fresh artifact directory and does not upload data.
+If the corpus is under a checkout subdirectory, pass `--sarif-prefix=DIR`
+before the manifests. This changes only the SARIF source paths, not the
+native JSON paths or the comparison result.
 
 For a standalone manual, pass `--single` followed by the old and new XML
 files instead of manifests. The same report filenames and exit codes apply.
@@ -317,7 +320,7 @@ trap cleanup_snapshots EXIT
 git worktree add --detach "$snapshots/baseline" "$BASE_SHA" || exit 2
 git worktree add --detach "$snapshots/current" "$HEAD_SHA" || exit 2
 status=0
-bash /path/to/gutter/examples/revision-gate/run.sh \
+bash /path/to/gutter/examples/revision-gate/run.sh --sarif-prefix=docs \
   "$snapshots/baseline/docs/manifest.json" \
   "$snapshots/current/docs/manifest.json" \
   "$PWD/gutter-artifacts" || status=$?
