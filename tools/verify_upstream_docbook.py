@@ -122,7 +122,7 @@ def snapshot(work, name, book):
 
 
 def compare(cli, work, label, old, new, *, exit_code, expected, witness_lines=(),
-            rule_id="missing-target"):
+            rule_id="missing-target", bibliography_debt=None):
     sarif = work / (label + ".sarif")
     run = subprocess.run(
         [cli, "--source-lines", "--corpus", "--baseline-corpus", str(old),
@@ -135,13 +135,18 @@ def compare(cli, work, label, old, new, *, exit_code, expected, witness_lines=()
     report = entries[0]["report"]
     for state, want in expected.items():
         got = Counter((f["code"], f["target"]) for f in report[state])
-        require(got == Counter({(rule_id, k): v for k, v in want.items()}),
-                f"{label}: wrong {state} findings: {got}")
+        wanted = Counter({(rule_id, k): v for k, v in want.items()})
+        if state == "persisting" and bibliography_debt:
+            wanted.update({("missing-bibliography-target", k): v
+                           for k, v in bibliography_debt.items()})
+        require(got == wanted, f"{label}: wrong {state} findings: {got}")
 
     results = json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]["results"]
     states = {"introduced": "new", "persisting": "unchanged", "resolved": "absent"}
-    require(Counter(r["baselineState"] for r in results)
-            == Counter({states[k]: sum(v.values()) for k, v in expected.items()}),
+    wanted_states = Counter({states[k]: sum(v.values()) for k, v in expected.items()})
+    if bibliography_debt:
+        wanted_states["unchanged"] += sum(bibliography_debt.values())
+    require(Counter(r["baselineState"] for r in results) == wanted_states,
             f"{label}: SARIF states differ from the witness")
     for group, state in (("introduced", "new"), ("resolved", "absent")):
         lines = [line for finding in report[group] for line in finding["lines"]]
@@ -254,6 +259,16 @@ def main():
         require((len(old_anchors), len(anchors)) == tuple(entry[3] for entry in SPEC_ARTICLES.values())
                 and sum(old_links.values()) == sum(links.values()) == 11,
                 "OASIS anchor or reference inventory changed")
+    bibliography_debt = None
+    if args.case == "guide":
+        def missing_bibliography(book, anchors):
+            return Counter(node.get("linkend") for node in book.iter(DOC + "biblioref")
+                           if node.get("linkend") and node.get("linkend") not in anchors)
+
+        bibliography_debt = missing_bibliography(candidate, anchors)
+        require(missing_bibliography(baseline, old_anchors) == bibliography_debt
+                and sum(bibliography_debt.values()) == 22,
+                "expected 22 matching references to omitted bibliography targets")
     change = Counter({anchor: link_count})
 
     with tempfile.TemporaryDirectory(prefix="gutter-upstream-") as temporary:
@@ -264,6 +279,7 @@ def main():
             pristine: compare(
                 args.gutter, work, pristine, old, good, exit_code=0,
                 expected=dict(introduced={}, persisting=debt, resolved={}),
+                bibliography_debt=bibliography_debt,
             ),
         }
         target, = (n for n in candidate.iter() if n.get(ID) == anchor)
@@ -275,10 +291,12 @@ def main():
         reports["anchor-renamed"] = compare(
             args.gutter, work, "anchor-renamed", good, broken, exit_code=1,
             expected=dict(introduced=change, persisting=debt, resolved={}), witness_lines=lines,
+            bibliography_debt=bibliography_debt,
         )
         reports["anchor-restored"] = compare(
             args.gutter, work, "anchor-restored", broken, good, exit_code=0,
             expected=dict(introduced={}, persisting=debt, resolved=change), witness_lines=lines,
+            bibliography_debt=bibliography_debt,
         )
     print(json.dumps(reports, indent=2, sort_keys=True))
 
