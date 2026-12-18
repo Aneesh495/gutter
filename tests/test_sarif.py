@@ -245,6 +245,60 @@ class CorpusSarif(unittest.TestCase):
                 self.assertEqual(entry["baselineState"], "unchanged" if size == 3 else "updated")
                 self.assertEqual(len(entry["relatedLocations"]), size - 1)
 
+    def test_introduced_only_includes_worsened_debt_but_not_unchanged_or_fixed(self):
+        old = self.baseline({
+            "guide.xml": '<anchor xml:id="x"/>' * 2
+                         + '<xref linkend="existing"/><xref linkend="fixed"/>',
+            "retired.xml": '<xref linkend="gone"/>',
+        })
+        self.write_files({
+            "guide.xml": '<anchor xml:id="x"/>' * 3
+                         + '<xref linkend="existing"/><xref linkend="new"/>',
+        })
+        options = ("--sarif-introduced-only", "--sarif-prefix", "docs")
+        full = self.compare(old, "--sarif")
+        filtered = self.compare(old, "--sarif", *options)
+        self.assertEqual((filtered.returncode, filtered.stderr), (1, full.stderr))
+        results = json.loads(filtered.stdout)["runs"][0]["results"]
+        self.assertEqual([(v["ruleId"], v["baselineState"]) for v in results],
+                         [("duplicate-anchor", "updated"), ("missing-target", "new")])
+        self.assertTrue(all(v["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+                            == "docs/guide.xml" for v in results))
+        for current in ('<anchor xml:id="x"/>' * 2, '<anchor xml:id="x"/>'):
+            self.write_files({"guide.xml": current + '<xref linkend="existing"/>'})
+            filtered = self.compare(old, "--sarif", *options)
+            self.assertEqual(filtered.returncode, 0, filtered.stderr)
+            self.assertEqual(json.loads(filtered.stdout)["runs"][0]["results"], [])
+
+    def test_introduced_only_standalone_sidecar_preserves_complete_json(self):
+        old = self.docs / "before.xml"
+        current = self.docs / "current.xml"
+        old.write_text(article('<xref linkend="old"/><xref linkend="fixed"/>'), encoding="utf-8")
+        current.write_text(article('<xref linkend="old"/><xref linkend="new"/>'), encoding="utf-8")
+        args = ("--summary", "--baseline", str(old), str(current))
+        native = self.cli(*args, "--source-lines")
+        sidecar = self.root / "filtered.sarif"
+        filtered = self.cli(*args, "--sarif-out", str(sidecar), "--sarif-introduced-only",
+                            "--sarif-path", "docs/handbook.xml")
+        self.assertEqual((filtered.returncode, filtered.stdout, filtered.stderr),
+                         (1, native.stdout, native.stderr))
+        finding, = json.loads(sidecar.read_text())["runs"][0]["results"]
+        self.assertEqual(finding["baselineState"], "new")
+        self.assertIn('"new"', finding["message"]["text"])
+        self.assertEqual(finding["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+                         "docs/handbook.xml")
+
+    def test_introduced_only_requires_a_baseline_and_sarif(self):
+        self.write_files({"guide.xml": "<para/>"})
+        path = str(self.docs / "guide.xml")
+        for args in (("--sarif", path), ("--baseline", path, path),
+                     ("--corpus", "--sarif", str(self.manifest))):
+            with self.subTest(args=args):
+                completed = self.cli("--sarif-introduced-only", *args)
+                self.assertEqual(completed.returncode, 2)
+                self.assertIn("requires a baseline comparison", completed.stderr)
+                self.assertEqual(completed.stdout, "")
+
     def test_occurrences_preserve_native_counts_and_determinism(self):
         old = self.baseline({
             "guide.xml": '\n<xref linkend="repeat"/>\n<xref linkend="repeat"/>',

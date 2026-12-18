@@ -233,6 +233,13 @@ or temporary directories, pass `--sarif-path docs/manual.xml` to name
 that file in both current annotations and resolved-baseline metadata.
 It changes only the reported URIs, not the files Gutter reads.
 
+When a baseline comparison feeds an annotation view that should only show
+findings that fail the gate, add `--sarif-introduced-only` to either
+`--sarif` or `--sarif-out`. This keeps new findings and worsened duplicate
+IDs (whose SARIF baseline state is `updated`), not existing or resolved
+findings. The full JSON report, summary and exit status do not
+change. Omit the flag for a complete SARIF history.
+
 Use `--sarif-out PATH` instead of `--sarif` when you need both formats.
 It keeps line-aware JSON on stdout and writes SARIF to a new file. Both
 reports come from the same audit or comparison. The sidecar needs an

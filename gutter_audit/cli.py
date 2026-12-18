@@ -387,6 +387,8 @@ def main():
                         help="prefix corpus SARIF source paths with a repository-relative directory")
     parser.add_argument("--sarif-path", metavar="FILE",
                         help="use a repository-relative SARIF path for a standalone manual")
+    parser.add_argument("--sarif-introduced-only", action="store_true",
+                        help="export only baseline gate failures in SARIF")
     parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
@@ -395,6 +397,10 @@ def main():
     if args.sarif and (args.locations or args.source_lines):
         parser.error("--sarif supplies its own source locations")
     wants_sarif = args.sarif or args.sarif_out is not None
+    if args.sarif_introduced_only and (
+        not wants_sarif or (args.baseline is None and args.baseline_corpus is None)
+    ):
+        parser.error("--sarif-introduced-only requires a baseline comparison and either --sarif or --sarif-out")
     sarif_prefix = args.sarif_prefix
     if sarif_prefix is not None:
         if not (args.corpus and wants_sarif):
@@ -434,6 +440,7 @@ def main():
                                if args.baseline is not None else None)
             sarif_report = render_sarif(
                 result, source=source, baseline_source=baseline_source, corpus_prefix=sarif_prefix,
+                introduced_only=args.sarif_introduced_only,
             )
             if args.sarif:
                 report = sarif_report
