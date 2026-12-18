@@ -29,15 +29,16 @@ It does not expand XInclude, render the manual, or fetch anything. The
 locations describe the resulting local XML, not the original Git line numbers.
 
 A separate XML-tree inventory checks anchors and local links without calling
-Gutter. The two unmodified projections contain the same 21 unresolved link
-occurrences. Some targets are outside this subset or depend on the upstream
-build. These are not claims about broken links in the published guide.
+Gutter. The two unmodified projections contain the same 21 unresolved
+navigation links and 22 explicit bibliography references whose targets are
+outside the four selected fragments. These 43 findings persist across the
+comparison. They are not claims about broken links in the published guide.
 
 | Comparison | New | Persisting | Resolved | Exit |
 | --- | ---: | ---: | ---: | ---: |
-| Two upstream projections | 0 | 21 | 0 | 0 |
-| Rename the `titlepages` anchor without editing its two links | 2 | 21 | 0 | 1 |
-| Compare the mutated projection back to the unmodified candidate | 0 | 21 | 2 | 0 |
+| Two upstream projections | 0 | 43 | 0 | 0 |
+| Rename the `titlepages` anchor without editing its two links | 2 | 43 | 0 | 1 |
+| Compare the mutated projection back to the unmodified candidate | 0 | 43 | 2 | 0 |
 
 The last two comparisons are deliberate mutations, not upstream defects.
 For both links, the runner checks native JSON and SARIF line numbers against
