@@ -285,6 +285,37 @@ class RevisionGate(unittest.TestCase):
         repaired, _ = self.single_gate("-baseline manual.xml", "-baseline manual.xml", "repaired")
         self.assertEqual(repaired.returncode, 0, repaired.stderr)
 
+    def test_single_gate_can_report_one_logical_path_for_detached_snapshots(self):
+        for name, target in (("before", "old-missing"), ("after", "new-missing")):
+            file = self.root / name / "manual.xml"
+            file.parent.mkdir()
+            file.write_text(
+                '<article xmlns="http://docbook.org/ns/docbook">\n'
+                f'<para><xref linkend="{target}"/></para>\n</article>',
+                encoding="utf-8",
+            )
+        reports = self.root / "one detached manual"
+        run = subprocess.run(
+            ["bash", str(EXAMPLE / "run.sh"), "--single", "--sarif-path=docs & notes/manual.xml",
+             "before/manual.xml", "after/manual.xml", str(reports)],
+            cwd=self.root, env={**self.env, "GUTTER": self.env["GUTTER_TEST_BIN"]},
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(run.returncode, 1, run.stderr)
+        results = json.loads((reports / "changes.sarif").read_bytes())["runs"][0]["results"]
+        by_state = {finding["baselineState"]: finding for finding in results}
+        expected = "docs%20%26%20notes/manual.xml"
+        current = by_state["new"]["locations"][0]["physicalLocation"]
+        self.assertEqual(current,
+                         {"artifactLocation": {"uri": expected}, "region": {"startLine": 2}})
+        old = by_state["absent"]
+        self.assertNotIn("locations", old)
+        self.assertEqual(old["properties"]["gutterBaselineSource"],
+                         {"uri": expected, "lines": [2]})
+        native = json.loads((reports / "changes.json").read_bytes())
+        self.assertEqual([f["target"] for f in native["introduced"]], ["new-missing"])
+        self.assertEqual([f["target"] for f in native["resolved"]], ["old-missing"])
+
     def test_single_manual_input_error_keeps_only_failure_log(self):
         fixture = ROOT / "tests" / "fixtures" / "manual.xml"
         run, reports = self.single_gate(str(fixture), "missing.xml", "failure")

@@ -4,10 +4,15 @@ set -euo pipefail
 
 single=false
 prefix=
+source_path=
 case "${1:-}" in
     --single)
         single=true
         shift
+        if [[ "${1:-}" == --sarif-path=* ]]; then
+            source_path=$1
+            shift
+        fi
         ;;
     --sarif-prefix=*)
         prefix=$1
@@ -16,7 +21,7 @@ case "${1:-}" in
 esac
 if [[ $# != 3 ]]; then
     printf 'Usage: bash %s [--sarif-prefix=DIR] BASELINE_MANIFEST CURRENT_MANIFEST REPORT_DIR\n' "$0" >&2
-    printf '       bash %s --single BASELINE_XML CURRENT_XML REPORT_DIR\n' "$0" >&2
+    printf '       bash %s --single [--sarif-path=FILE] BASELINE_XML CURRENT_XML REPORT_DIR\n' "$0" >&2
     exit 2
 fi
 
@@ -33,6 +38,9 @@ trap 'rm -f -- "$json" "$sarif"' EXIT
 command=${GUTTER:-gutter}
 if "$single"; then
     args=("--baseline=$1")
+    if [[ -n "$source_path" ]]; then
+        args+=("$source_path")
+    fi
 else
     args=(--corpus "--baseline-corpus=$1")
     if [[ -n "$prefix" ]]; then
