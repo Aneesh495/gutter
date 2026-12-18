@@ -3,12 +3,19 @@
 set -euo pipefail
 
 single=false
-if [[ $# == 4 && "$1" == --single ]]; then
-    single=true
-    shift
-fi
+prefix=
+case "${1:-}" in
+    --single)
+        single=true
+        shift
+        ;;
+    --sarif-prefix=*)
+        prefix=$1
+        shift
+        ;;
+esac
 if [[ $# != 3 ]]; then
-    printf 'Usage: bash %s BASELINE_MANIFEST CURRENT_MANIFEST REPORT_DIR\n' "$0" >&2
+    printf 'Usage: bash %s [--sarif-prefix=DIR] BASELINE_MANIFEST CURRENT_MANIFEST REPORT_DIR\n' "$0" >&2
     printf '       bash %s --single BASELINE_XML CURRENT_XML REPORT_DIR\n' "$0" >&2
     exit 2
 fi
@@ -28,6 +35,9 @@ if "$single"; then
     args=("--baseline=$1")
 else
     args=(--corpus "--baseline-corpus=$1")
+    if [[ -n "$prefix" ]]; then
+        args+=("$prefix")
+    fi
 fi
 
 fail() {
