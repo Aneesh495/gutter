@@ -173,7 +173,10 @@ location that could be mistaken for a current annotation. Source URIs encode
 logical manifest paths, or working-directory-relative names for standalone
 manuals. External standalone paths use basenames. Reports contain no
 absolute host paths or inferred link destinations. The adapter does not
-reopen any files. In paired output, the CLI renders SARIF from the
+reopen any files. A caller-supplied corpus SARIF prefix is joined to the
+logical path immediately before URI encoding, for annotations relative
+to a repository rather than a manifest. It changes neither audit lookup
+nor native result identity. In paired output, the CLI renders SARIF from the
 annotated result, removes the adapter-only state from that result, and
 then serializes native JSON. Both formats share the same loaded buffers,
 matching pass and source-line projection. The direct sidecar is staged

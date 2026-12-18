@@ -196,6 +196,16 @@ lines. A broken cross-file link points to the link, not its destination.
 Duplicate anchors produce one result, with later declarations listed as
 related locations. Rule IDs are the same diagnostic codes used by JSON.
 
+If the annotation viewer resolves locations from the repository root but
+the corpus lives below it, pass `--sarif-prefix` with the corpus directory
+relative to that root. For example, a manifest in `docs/manual` that
+lists `chapters/intro.xml` needs `--sarif-prefix docs/manual` to annotate
+`docs/manual/chapters/intro.xml`. The prefix applies to both current
+locations and resolved-baseline metadata, even if the snapshots are in
+different physical checkouts. It changes only the SARIF source URIs:
+Gutter does not read files through the prefix, and JSON paths and the exit
+status stay the same. This option works with `--sarif` and `--sarif-out`.
+
 To compare two snapshots in the same format:
 
 ```sh
