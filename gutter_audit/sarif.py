@@ -92,21 +92,25 @@ def result_for(uri, finding, *, state=None):
     return result
 
 
-def document_results(detail, current_path, baseline_path=None):
+def document_results(detail, current_path, baseline_path=None, *, introduced_only=False):
     uri = quote(current_path, safe="/")
     if detail.get("kind") != "comparison":
         yield from (result_for(uri, finding) for finding in detail["findings"])
         return
-    for group in ("introduced", "persisting"):
-        for finding in detail[group]:
-            yield result_for(uri, finding, state=finding["baseline-state"])
+    for finding in detail["introduced"]:
+        yield result_for(uri, finding, state=finding["baseline-state"])
+    if introduced_only:
+        return
+    for finding in detail["persisting"]:
+        yield result_for(uri, finding, state=finding["baseline-state"])
     baseline_uri = quote(baseline_path if baseline_path is not None else current_path, safe="/")
     for finding in detail["resolved"]:
         yield result_for(baseline_uri, finding, state="absent")
 
 
-def render_sarif(report, *, source=None, baseline_source=None, corpus_prefix=None):
-    """Use portable source URIs and one result per native finding."""
+def render_sarif(report, *, source=None, baseline_source=None, corpus_prefix=None,
+                 introduced_only=False):
+    """Use portable source URIs and preserve baseline states for exported findings."""
     identity = report.get("format"), report.get("kind")
     if identity in ((6, "corpus"), (7, "corpus-comparison")):
         # Paths have already been validated by the corpus reader.
@@ -114,10 +118,12 @@ def render_sarif(report, *, source=None, baseline_source=None, corpus_prefix=Non
         results = [
             result
             for entry in report["documents"]
-            for result in document_results(entry["report"], prefix + entry["path"])
+            for result in document_results(entry["report"], prefix + entry["path"],
+                                           introduced_only=introduced_only)
         ]
     elif identity[0] == 5 and source is not None:
-        results = list(document_results(report, source, baseline_source))
+        results = list(document_results(report, source, baseline_source,
+                                        introduced_only=introduced_only))
     else:
         raise ValueError("SARIF requires a source-located audit or comparison")
     driver = {"name": "Gutter", "rules": [
