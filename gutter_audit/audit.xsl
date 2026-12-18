@@ -18,6 +18,8 @@
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
   <xsl:variable name="olink-role" as="xs:string" select="'http://docbook.org/xlink/role/olink'"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
+  <xsl:key name="index-range-ends"
+    match="db:indexterm[@class = 'endofrange'][@startref]" use="string(@startref)"/>
 
   <xsl:function name="g:locate" as="map(*)">
     <xsl:param name="finding" as="map(*)"/>
@@ -120,6 +122,53 @@
     </xsl:if>
   </xsl:function>
 
+  <xsl:function name="g:range-finding" as="map(*)">
+    <xsl:param name="marker" as="element(db:indexterm)"/>
+    <xsl:param name="target" as="xs:string"/>
+    <xsl:param name="code" as="xs:string"/>
+    <xsl:sequence select="g:locate(map {
+      'code': $code, 'target': $target,
+      'source': $marker/ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
+    }, $marker)"/>
+  </xsl:function>
+
+  <xsl:function name="g:index-range-findings" as="map(*)*">
+    <xsl:param name="document" as="document-node()"/>
+    <xsl:for-each select="$document//db:indexterm[@class = 'endofrange']">
+      <xsl:variable name="end" select="."/>
+      <xsl:variable name="id" select="string(@startref)"/>
+      <xsl:variable name="starts" select="key('anchors', $id, $document)"/>
+      <xsl:variable name="code" as="xs:string?" select="
+        if ($id eq '' or empty($starts)) then 'missing-index-range-start'
+        else if (count($starts) gt 1) then 'ambiguous-index-range-start'
+        else if (not($starts[self::db:indexterm[@class = 'startofrange']]))
+          then 'wrong-index-range-start-kind'
+        else if (exists($starts[. >> $end])) then 'reversed-index-range'
+        else ()"/>
+      <xsl:if test="exists($code)">
+        <xsl:sequence select="g:range-finding(., $id, $code)"/>
+      </xsl:if>
+    </xsl:for-each>
+    <xsl:for-each select="$document//db:indexterm[@class = 'startofrange'][@xml:id]">
+      <xsl:variable name="start" select="."/>
+      <xsl:variable name="id" select="string(@xml:id)"/>
+      <!-- Duplicate IDs already have an anchor finding; do not choose a start. -->
+      <xsl:if test="count(key('anchors', $id, $document)) eq 1">
+        <xsl:variable name="ends" select="key('index-range-ends', $id, $document)"/>
+        <xsl:choose>
+          <xsl:when test="empty($ends)">
+            <xsl:sequence select="g:range-finding($start, $id, 'missing-index-range-end')"/>
+          </xsl:when>
+          <xsl:otherwise>
+            <!-- Reversed markers are already reported. Keep the first later one. -->
+            <xsl:sequence select="$ends[. >> $start][position() gt 1] !
+              g:range-finding(., $id, 'extra-index-range-end')"/>
+          </xsl:otherwise>
+        </xsl:choose>
+      </xsl:if>
+    </xsl:for-each>
+  </xsl:function>
+
   <xsl:function name="g:audit" as="map(*)">
     <xsl:param name="document" as="document-node()"/>
     <xsl:param name="corpus" as="map(xs:string, document-node())"/>
@@ -219,6 +268,7 @@
           }, .)"/>
         </xsl:if>
       </xsl:for-each>
+      <xsl:sequence select="g:index-range-findings($document)"/>
     </xsl:variable>
     <xsl:sequence select="map {
       'format': $report-format, 'anchors': count($anchors), 'references': count($links),
