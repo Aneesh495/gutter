@@ -1,4 +1,4 @@
-"""Adapt a source-located corpus report to SARIF without re-auditing it."""
+"""Adapt a source-located document or corpus report to SARIF without re-auditing it."""
 import json
 from urllib.parse import quote
 
@@ -89,25 +89,33 @@ def result_for(uri, finding, *, state=None):
     return result
 
 
-def render_sarif(report):
-    """Use manifest-relative URIs and one result per native finding."""
+def document_results(detail, current_path, baseline_path=None):
+    uri = quote(current_path, safe="/")
+    if detail.get("kind") != "comparison":
+        yield from (result_for(uri, finding) for finding in detail["findings"])
+        return
+    for group in ("introduced", "persisting"):
+        for finding in detail[group]:
+            yield result_for(uri, finding, state=finding["baseline-state"])
+    baseline_uri = quote(baseline_path if baseline_path is not None else current_path, safe="/")
+    for finding in detail["resolved"]:
+        yield result_for(baseline_uri, finding, state="absent")
+
+
+def render_sarif(report, *, source=None, baseline_source=None):
+    """Use portable source URIs and one result per native finding."""
     identity = report.get("format"), report.get("kind")
-    if identity not in ((6, "corpus"), (7, "corpus-comparison")):
-        raise ValueError("SARIF requires a source-located corpus audit or comparison")
-    comparison = identity[0] == 7
-    results = []
-    for entry in report["documents"]:
+    if identity in ((6, "corpus"), (7, "corpus-comparison")):
         # Paths have already been validated by the corpus reader.
-        uri = quote(entry["path"], safe="/")
-        detail = entry["report"]
-        if comparison:
-            for group in ("introduced", "persisting"):
-                for finding in detail[group]:
-                    results.append(result_for(uri, finding, state=finding["baseline-state"]))
-            for finding in detail["resolved"]:
-                results.append(result_for(uri, finding, state="absent"))
-        else:
-            results.extend(result_for(uri, finding) for finding in detail["findings"])
+        results = [
+            result
+            for entry in report["documents"]
+            for result in document_results(entry["report"], entry["path"])
+        ]
+    elif identity[0] == 5 and source is not None:
+        results = list(document_results(report, source, baseline_source))
+    else:
+        raise ValueError("SARIF requires a source-located audit or comparison")
     driver = {"name": "Gutter", "rules": [
         {"id": code, "shortDescription": {"text": LABELS[code]}}
         for code in RULES

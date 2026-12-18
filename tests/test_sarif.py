@@ -107,9 +107,6 @@ class CorpusSarif(unittest.TestCase):
     def test_unsupported_modes_are_usage_errors_without_a_report(self):
         self.write_files({"a.xml": '<para/>'})
         cases = (
-            (("--sarif", str(self.docs / "a.xml")), "--sarif requires a corpus audit"),
-            (("--sarif-out", "report.sarif", str(self.docs / "a.xml")),
-             "--sarif-out requires a corpus audit"),
             (("--corpus", "--sarif", "--sarif-out", "report.sarif", str(self.manifest)),
              "not allowed with argument --sarif"),
             (("--sarif", "--corpus", "--source-lines", str(self.manifest)), "--sarif supplies its own source locations"),
@@ -235,6 +232,66 @@ class CorpusSarif(unittest.TestCase):
         combined = self.compare(old, "--sarif-out", str(sidecar))
         self.assertEqual((combined.returncode, combined.stdout), (2, ""))
         self.assertFalse(sidecar.exists())
+
+
+class SingleDocumentSarif(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory(prefix="gutter single ")
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+
+    def document(self, name, body):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(article(body), encoding="utf-8")
+        return path
+
+    def cli(self, *args):
+        return subprocess.run(
+            [sys.executable, str(ROOT / "gutter.py"), *map(str, args)],
+            cwd=self.root, capture_output=True, text=True, timeout=15,
+        )
+
+    def test_single_document_uses_encoded_relative_file_and_exact_line(self):
+        source = self.document("chapters/café & tools.xml", '\n\n<xref linkend="missing"/>')
+        result = self.cli("--sarif", "--summary", source)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("1 finding; 1 of 1 documents affected", result.stderr)
+        finding, = json.loads(result.stdout)["runs"][0]["results"]
+        self.assertEqual(finding["locations"], [{"physicalLocation": {
+            "artifactLocation": {"uri": "chapters/caf%C3%A9%20%26%20tools.xml"},
+            "region": {"startLine": 3},
+        }}])
+        self.assertNotIn(str(self.root), result.stdout)
+
+    def test_comparison_sidecar_preserves_native_output_and_revision_locations(self):
+        old = self.document("old/earlier.xml",
+                            '\n<anchor xml:id="dup"/><anchor xml:id="dup"/>\n<xref linkend="fixed"/>')
+        now = self.document("docs/current.xml",
+                            '\n\n<xref linkend="introduced"/>\n<anchor xml:id="dup"/>'
+                            '\n<anchor xml:id="dup"/><anchor xml:id="dup"/>')
+        native = self.cli("--source-lines", "--baseline", old, now)
+        log = self.cli("--sarif", "--baseline", old, now)
+        sidecar = self.root / "changes.sarif"
+        paired = self.cli("--sarif-out", sidecar, "--baseline", old, now)
+        self.assertEqual(log.returncode, 1, log.stderr)
+        self.assertEqual((paired.returncode, paired.stdout, paired.stderr),
+                         (native.returncode, native.stdout, native.stderr))
+        self.assertEqual(sidecar.read_bytes(), log.stdout.encode("utf-8"))
+        findings = json.loads(log.stdout)["runs"][0]["results"]
+        by_rule_state = {(f["ruleId"], f["baselineState"]): f for f in findings}
+        self.assertEqual(set(by_rule_state), {
+            ("missing-target", "new"), ("duplicate-anchor", "updated"),
+            ("missing-target", "absent"),
+        })
+        duplicate = by_rule_state["duplicate-anchor", "updated"]
+        self.assertEqual(duplicate["locations"][0]["physicalLocation"], {
+            "artifactLocation": {"uri": "docs/current.xml"}, "region": {"startLine": 4},
+        })
+        cleared = by_rule_state["missing-target", "absent"]
+        self.assertNotIn("locations", cleared)
+        self.assertEqual(cleared["properties"]["gutterBaselineSource"],
+                         {"uri": "old/earlier.xml", "lines": [3]})
 
 
 if __name__ == "__main__":

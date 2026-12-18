@@ -154,8 +154,8 @@ does not render raw XML attribute values or XPath text. Stdout stays byte
 identical, including when a caller asks for locations. Input failures
 do not print any success or diagnostic summary.
 
-SARIF adapts source-located corpus audits and comparisons rather than
-running a second engine. The stylesheet computes revision identity and
+SARIF adapts source-located audits and comparisons rather than running
+a second engine. The stylesheet computes revision identity and
 occurrence matching once. A comparison opts into native state metadata for
 the adapter only; JSON contracts and the introduced-only exit status stay
 unchanged. Current findings carry one primary location and, for duplicate
@@ -163,8 +163,10 @@ IDs, related declarations. A matched duplicate with a changed count is
 `updated`, independent of whether the change fails the regression gate.
 An `absent` result has baseline-only URI and line metadata, not a physical
 location that could be mistaken for a current annotation. Source URIs encode
-logical manifest paths, not host paths or link destinations. The adapter
-does not reopen any files. In paired output, the CLI renders SARIF from the
+logical manifest paths, or working-directory-relative names for standalone
+manuals. External standalone paths use basenames. Reports contain no
+absolute host paths or inferred link destinations. The adapter does not
+reopen any files. In paired output, the CLI renders SARIF from the
 annotated result, removes the adapter-only state from that result, and
 then serializes native JSON. Both formats share the same loaded buffers,
 matching pass and source-line projection. The direct sidecar is staged
