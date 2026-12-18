@@ -89,8 +89,14 @@ uses a start marker with an ID and an end marker whose `startref` points to
 it. Gutter checks for a unique start in the same file, an end after that
 start, and no extra ends. If a revision removes the only end, Gutter points
 to the unchanged start. Otherwise it points to the offending end. These
-markers do not increase the navigation count. Index zones and the
-generated index are not audited.
+markers do not increase the navigation count.
+
+A DocBook [index zone](https://tdg.docbook.org/tdg/5.2/indexterm.singular)
+names one or more ranges with `indexterm/@zone`. Each ID must resolve to
+exactly one DocBook anchor in the same file. A blank list, invalid ID,
+missing anchor and duplicate declaration have distinct findings. Repeating
+a bad ID in one list reports it once at that index term. These checks do
+not render the index or count its entries as navigation links.
 
 DocBook [See](https://tdg.docbook.org/tdg/5.2/glosssee.html) and
 [See also](https://tdg.docbook.org/tdg/5.2/glossseealso.html) elements
