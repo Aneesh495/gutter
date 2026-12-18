@@ -77,6 +77,13 @@ get separate findings. An explicitly blank list is also reported. Findings
 name the offending ID and locate the callout; the navigation link count
 in `references` does not include these marks.
 
+A [DocBook footnote reference](https://tdg.docbook.org/tdg/5.2/footnoteref)
+with `linkend` must identify exactly one `footnote` in the same file, even
+in a corpus. Gutter distinguishes a missing ID, an ambiguous ID, and a
+unique anchor of the wrong element type. Findings point to the reference
+mark (for example, the table cell that reuses a footnote), not the note
+itself. These marks do not contribute to the navigation count.
+
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded. For a reproducible audit on real material, see
 [the pinned upstream DocBook check](docs/upstream-check.md).
