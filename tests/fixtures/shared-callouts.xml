@@ -1,0 +1,11 @@
+<article xmlns="http://docbook.org/ns/docbook" version="5.2">
+  <title>Restarting the relay</title>
+  <section xml:id="restart">
+    <title>Restart the relay</title>
+    <programlisting>relayctl restart<co xml:id="restart-marker"/></programlisting>
+    <screen>relayctl restart --wait<coref linkend="restart-marker"/></screen>
+    <calloutlist>
+      <callout arearefs="restart-marker"><para>Watch the status indicator.</para></callout>
+    </calloutlist>
+  </section>
+</article>

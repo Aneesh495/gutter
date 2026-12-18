@@ -6,6 +6,7 @@ SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sar
 LABELS = {
     "ambiguous-bibliography-target": "More than one declaration matches the bibliography reference",
     "ambiguous-callout-area": "More than one declaration matches the callout area",
+    "ambiguous-callout-marker": "More than one declaration matches the shared callout marker",
     "ambiguous-footnote": "More than one declaration matches the footnote reference",
     "ambiguous-glossary-target": "More than one declaration matches the glossary reference",
     "ambiguous-index-range-start": "More than one declaration matches the index range start",
@@ -21,6 +22,7 @@ LABELS = {
     "invalid-index-zone-id": "Index zone reference is not an XML ID",
     "missing-bibliography-target": "Referenced bibliography entry was not found",
     "missing-callout-area": "Callout area was not found",
+    "missing-callout-marker": "Referenced shared callout marker was not found",
     "missing-footnote": "Referenced footnote was not found",
     "missing-glossary-target": "Referenced glossary entry was not found",
     "missing-index-range-end": "Index range start has no end marker",
@@ -34,6 +36,7 @@ LABELS = {
     "unmapped-document-name": "Named document has no manifest binding",
     "wrong-bibliography-target-kind": "Referenced anchor is not a bibliography entry",
     "wrong-callout-area-kind": "Referenced anchor is not a callout area element",
+    "wrong-callout-marker-kind": "Referenced anchor is not a DocBook callout marker",
     "wrong-footnote-kind": "Referenced anchor is not a footnote",
     "wrong-glossary-target-kind": "Referenced anchor is not a glossary entry",
     "wrong-index-range-start-kind": "Referenced anchor is not an index range start",
