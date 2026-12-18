@@ -19,9 +19,14 @@ case "${1:-}" in
         shift
         ;;
 esac
+introduced_only=false
+if [[ "${1:-}" == --sarif-introduced-only ]]; then
+    introduced_only=true
+    shift
+fi
 if [[ $# != 3 ]]; then
-    printf 'Usage: bash %s [--sarif-prefix=DIR] BASELINE_MANIFEST CURRENT_MANIFEST REPORT_DIR\n' "$0" >&2
-    printf '       bash %s --single [--sarif-path=FILE] BASELINE_XML CURRENT_XML REPORT_DIR\n' "$0" >&2
+    printf 'Usage: bash %s [--sarif-prefix=DIR] [--sarif-introduced-only] BASELINE_MANIFEST CURRENT_MANIFEST REPORT_DIR\n' "$0" >&2
+    printf '       bash %s --single [--sarif-path=FILE] [--sarif-introduced-only] BASELINE_XML CURRENT_XML REPORT_DIR\n' "$0" >&2
     exit 2
 fi
 
@@ -46,6 +51,9 @@ else
     if [[ -n "$prefix" ]]; then
         args+=("$prefix")
     fi
+fi
+if "$introduced_only"; then
+    args+=(--sarif-introduced-only)
 fi
 
 fail() {

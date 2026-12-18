@@ -306,6 +306,12 @@ If the corpus is under a checkout subdirectory, pass `--sarif-prefix=DIR`
 before the manifests. This changes only the SARIF source paths, not the
 native JSON paths or the comparison result.
 
+To keep CI annotations limited to gate failures, add `--sarif-introduced-only`
+before the input paths (after any mode or path option). The wrapper still
+saves the full `changes.json` and `summary.txt` and returns the same status.
+A repair with existing findings still saves valid SARIF, but its results are
+empty when nothing new fails the gate.
+
 For a standalone manual, pass `--single` followed by the old and new XML
 files instead of manifests. The same report filenames and exit codes apply.
 Run from the checkout root so SARIF can use a relative path to the current file.

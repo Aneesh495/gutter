@@ -104,6 +104,51 @@ class RevisionGate(unittest.TestCase):
         self.assertIn("index.xml", {item["path"] for item in report["documents"]})
         self.assertIn('"index.xml": 1 introduced', result.stderr)
 
+    def test_introduced_only_gate_preserves_full_evidence_for_both_exit_codes(self):
+        baseline = self.snapshots / "baseline" / "manifest.json"
+        for revision, status in (("candidate", 1), ("repaired", 0)):
+            with self.subTest(revision=revision):
+                default, complete = self.gate(revision, folder=f"{revision}-complete")
+                output = self.root / f"{revision}-filtered"
+                run = subprocess.run(
+                    ["bash", str(EXAMPLE / "run.sh"), "--sarif-prefix=docs & notes",
+                     "--sarif-introduced-only", str(baseline),
+                     str(self.snapshots / revision / "manifest.json"), str(output)],
+                    cwd=self.root, env={**self.env, "GUTTER": self.env["GUTTER_TEST_BIN"]},
+                    capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(run.returncode, status, run.stderr)
+                self.assertEqual((default.returncode, default.stderr), (status, run.stderr))
+                for name in ("changes.json", "summary.txt"):
+                    self.assertEqual((output / name).read_bytes(), (complete / name).read_bytes())
+                results = json.loads((output / "changes.sarif").read_bytes())["runs"][0]["results"]
+                self.assertEqual(len(results), status)
+                if results:
+                    self.assertEqual(results[0]["baselineState"], "new")
+                    location = results[0]["locations"][0]["physicalLocation"]
+                    self.assertEqual(location["artifactLocation"], {"uri": "docs%20%26%20notes/index.xml"})
+
+    def test_standalone_gate_filters_annotations_with_an_explicit_path(self):
+        xml = '<article xmlns="http://docbook.org/ns/docbook"><para>{}</para></article>'
+        old, current = self.root / "old.xml", self.root / "current.xml"
+        old.write_text(xml.format('<xref linkend="known-debt"/>'), encoding="utf-8")
+        current.write_text(xml.format('<xref linkend="known-debt"/><xref linkend="new"/>'),
+                           encoding="utf-8")
+        output = self.root / "standalone filtered"
+        run = subprocess.run(
+            ["bash", str(EXAMPLE / "run.sh"), "--single", "--sarif-path=manual/chapter.xml",
+             "--sarif-introduced-only", str(old), str(current), str(output)],
+            cwd=self.root, env={**self.env, "GUTTER": self.env["GUTTER_TEST_BIN"]},
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(run.returncode, 1, run.stderr)
+        native = json.loads((output / "changes.json").read_bytes())
+        self.assertEqual([entry["target"] for entry in native["persisting"]], ["known-debt"])
+        finding, = json.loads((output / "changes.sarif").read_bytes())["runs"][0]["results"]
+        self.assertEqual(finding["baselineState"], "new")
+        location = finding["locations"][0]["physicalLocation"]
+        self.assertEqual(location["artifactLocation"], {"uri": "manual/chapter.xml"})
+
     def test_repair_passes_with_existing_findings_and_retains_evidence(self):
         run, paths = self.gate("repaired")
         self.assertEqual(run.returncode, 0, run.stderr)
