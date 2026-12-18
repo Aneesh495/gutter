@@ -272,6 +272,15 @@ Use read-only snapshots during the comparison. The example invokes Gutter
 once for both formats, so they describe the same loaded documents. It
 needs a fresh artifact directory and does not upload data.
 
+For a standalone manual, pass `--single` followed by the old and new XML
+files instead of manifests. The same report filenames and exit codes apply.
+Run from the checkout root so SARIF can use a relative path to the current file.
+
+```sh
+GUTTER="$PWD/.venv/bin/gutter" bash examples/revision-gate/run.sh --single \
+  tests/fixtures/manual.xml tests/fixtures/manual-revised.xml "$work/single-artifacts"
+```
+
 In CI, give the gate two committed snapshots rather than pointing both
 manifests at your working tree. For example, with both commits fetched
 and the manifest stored as `docs/manifest.json`:
