@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
 LABELS = {
+    "ambiguous-bibliography-target": "More than one declaration matches the bibliography reference",
     "ambiguous-callout-area": "More than one declaration matches the callout area",
     "ambiguous-footnote": "More than one declaration matches the footnote reference",
     "ambiguous-glossary-target": "More than one declaration matches the glossary reference",
@@ -14,6 +15,7 @@ LABELS = {
     "empty-callout-areas": "Callout has no area references",
     "extra-index-range-end": "Index range has an additional end marker",
     "invalid-callout-area-id": "Callout area reference is not an XML ID",
+    "missing-bibliography-target": "Referenced bibliography entry was not found",
     "missing-callout-area": "Callout area was not found",
     "missing-footnote": "Referenced footnote was not found",
     "missing-glossary-target": "Referenced glossary entry was not found",
@@ -24,6 +26,7 @@ LABELS = {
     "reversed-index-range": "Index range end precedes its start",
     "unlisted-document": "Link target document is not in the manifest",
     "unmapped-document-name": "Named document has no manifest binding",
+    "wrong-bibliography-target-kind": "Referenced anchor is not a bibliography entry",
     "wrong-callout-area-kind": "Referenced anchor is not a callout area element",
     "wrong-footnote-kind": "Referenced anchor is not a footnote",
     "wrong-glossary-target-kind": "Referenced anchor is not a glossary entry",

@@ -1,0 +1,16 @@
+<article xmlns="http://docbook.org/ns/docbook" xmlns:f="urn:test">
+  <title>Relay manual</title>
+  <para xml:id="relay">
+    See <biblioref linkend="control" begin="23" end="25" units="pages" endterm="label"/>
+    and <biblioref linkend="wiring"/>.
+    <phrase xml:id="label">Control notes</phrase>
+    <anchor xml:id="wrong-kind"/>
+    <biblioref f:linkend="ignored"/>
+    <f:biblioref linkend="also-ignored"/>
+  </para>
+  <bibliography>
+    <title>References</title>
+    <biblioentry xml:id="control"><title>Control</title></biblioentry>
+    <bibliomixed xml:id="wiring"><title>Wiring</title></bibliomixed>
+  </bibliography>
+</article>

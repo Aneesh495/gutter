@@ -65,6 +65,13 @@ pointer. Text-only entries do not imply a target, and another file
 cannot satisfy the IDREF. These findings follow index range findings in
 document order without changing the navigation count.
 
+A `biblioref/@linkend` is a typed local IDREF. The shared anchor key
+must yield one match before the stylesheet checks for `biblioentry` or
+`bibliomixed`. Missing and duplicate targets remain distinct diagnoses.
+An explicit bibliography `endterm` reuses the local label check. These
+typed references do not increase the navigation count or change handling
+of XLink URLs.
+
 Comparison audits each revision independently. A finding's signature is the
 ordered tuple of code, target ID, and nearest source ID. Each match
 consumes one occurrence; repeating the same bad link counts

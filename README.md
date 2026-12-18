@@ -99,6 +99,12 @@ the same file. Renaming a glossary entry can break both forms without
 changing their text. Gutter reports the pointer's line, not the target's
 line. Text-only “See” entries are not checked.
 
+An explicit local [bibliography reference](https://tdg.docbook.org/tdg/5.2/biblioref.html)
+with `linkend` must point to one `biblioentry` or `bibliomixed`.
+Its optional `endterm` is checked separately as a local label, not as a
+second entry. Gutter does not interpret page ranges, citation text, or
+external bibliography databases.
+
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded. For a reproducible audit on real material, see
 [the pinned upstream DocBook check](docs/upstream-check.md).
