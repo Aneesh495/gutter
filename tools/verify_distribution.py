@@ -82,6 +82,12 @@ def verify(wheelhouse):
             work, env,
         )
         shutil.copytree(FIXTURES, work / "fixtures")
+        bibliography = work / "fixtures" / "bibliography-links.xml"
+        bibliography.with_name("bibliography-renamed.xml").write_text(
+            bibliography.read_text(encoding="utf-8").replace(
+                'xml:id="control"', 'xml:id="controls"'),
+            encoding="utf-8",
+        )
         # Neither invocation depends on cwd being a checkout. The console
         # command is exercised with no inherited import path.
         cases = (
@@ -111,6 +117,9 @@ def verify(wheelhouse):
             (("--summary", "--source-lines", "fixtures/index-ranges.xml"), 1),
             (("--summary", "--source-lines", "fixtures/glossary-links.xml"), 1),
             (("--summary", "--locations", "--corpus", "fixtures/corpus-named/manifest.json"), 1),
+            (("--source-lines", "fixtures/bibliography-links.xml"), 0),
+            (("--source-lines", "--baseline", "fixtures/bibliography-links.xml",
+              "fixtures/bibliography-renamed.xml"), 1),
             (("--summary", "fixtures/nonexistent.xml"), 2),
         )
         for args, code in cases:
