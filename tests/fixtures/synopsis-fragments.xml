@@ -1,0 +1,16 @@
+<article xmlns="http://docbook.org/ns/docbook" version="5.2">
+  <title>Relay commands</title>
+  <section xml:id="commands">
+    <title>Configure a relay</title>
+    <cmdsynopsis>
+      <command>relayctl</command>
+      <group>
+        <synopfragmentref linkend="retry-options">retry options</synopfragmentref>
+      </group>
+      <synopfragment xml:id="retry-options">
+        <arg>--retry</arg>
+        <arg>--delay</arg>
+      </synopfragment>
+    </cmdsynopsis>
+  </section>
+</article>

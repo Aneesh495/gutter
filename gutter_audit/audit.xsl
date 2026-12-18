@@ -320,6 +320,22 @@
           }, .)"/>
         </xsl:if>
       </xsl:for-each>
+      <!-- Synopsis references target one local command synopsis fragment. -->
+      <xsl:for-each select="$document//db:synopfragmentref[@linkend]">
+        <xsl:variable name="target" select="string(@linkend)"/>
+        <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
+        <xsl:variable name="code" as="xs:string?" select="
+          if (empty($matches)) then 'missing-synopsis-fragment'
+          else if (count($matches) gt 1) then 'ambiguous-synopsis-fragment'
+          else if (not($matches[self::db:synopfragment])) then 'wrong-synopsis-fragment-kind'
+          else ()"/>
+        <xsl:if test="exists($code)">
+          <xsl:sequence select="g:locate(map {
+            'code': $code, 'target': $target,
+            'source': ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
+          }, .)"/>
+        </xsl:if>
+      </xsl:for-each>
       <!-- Bibliographic IDREFs target one typed entry in the same document. -->
       <xsl:for-each select="$document//db:biblioref[@linkend]">
         <xsl:variable name="target" select="string(@linkend)"/>

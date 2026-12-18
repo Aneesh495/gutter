@@ -105,10 +105,19 @@ def verify(wheelhouse):
                 'xml:id="thermal"', 'xml:id="heat-cap"'),
             encoding="utf-8",
         )
+        synopsis = work / "fixtures" / "synopsis-fragments.xml"
+        synopsis.with_name("synopsis-renamed.xml").write_text(
+            synopsis.read_text(encoding="utf-8").replace(
+                'xml:id="retry-options"', 'xml:id="retries"'),
+            encoding="utf-8",
+        )
         # Neither invocation depends on cwd being a checkout. The console
         # command is exercised with no inherited import path.
         cases = (
             (("fixtures/manual.xml",), 0),
+            (("--source-lines", "fixtures/synopsis-fragments.xml"), 0),
+            (("--sarif", "--baseline", "fixtures/synopsis-fragments.xml",
+              "fixtures/synopsis-renamed.xml"), 1),
             (("--source-lines", "fixtures/inline-glossary-links.xml"), 0),
             (("--sarif", "--baseline", "fixtures/inline-glossary-links.xml",
               "fixtures/inline-glossary-renamed.xml"), 1),
