@@ -1,0 +1,7 @@
+<article xmlns="http://docbook.org/ns/docbook" version="5.2">
+  <title>Relay commissioning</title>
+  <para xml:id="setup">
+    <link linkend="setup" endterm="relay-caption"/>
+    <phrase xml:id="relay-caption">Set up the relay</phrase>
+  </para>
+</article>

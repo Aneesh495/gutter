@@ -270,7 +270,9 @@
         </xsl:if>
       </xsl:for-each>
       <!-- An explicit endterm supplies local text, not a second navigation destination. -->
-      <xsl:for-each select="$document//db:xref[@endterm] | $document//db:biblioref[@endterm]">
+      <xsl:for-each select="$document//db:xref[@endterm] | $document//db:biblioref[@endterm] |
+                            $document//db:link[@linkend and @endterm and not(@xlink:href)]
+                              [not(*) and normalize-space(.) eq '']">
         <xsl:variable name="label" select="string(@endterm)"/>
         <xsl:variable name="matches" select="count(key('anchors', $label, $document))"/>
         <xsl:if test="$matches ne 1">
