@@ -227,7 +227,11 @@ A clean standalone audit emits no results and exits 0. Comparisons exit
 persisting or resolved results. Invalid input exits 2 without a partial
 log. The optional summary stays on stderr. This flag supplies its own
 locations, and does not upload the log. For single-file comparisons use
-`--baseline OLD.xml CURRENT.xml` without `--corpus`.
+`--baseline OLD.xml CURRENT.xml` without `--corpus`. When both inputs
+are snapshots of the same repository file but live in separate worktrees
+or temporary directories, pass `--sarif-path docs/manual.xml` to name
+that file in both current annotations and resolved-baseline metadata.
+It changes only the reported URIs, not the files Gutter reads.
 
 Use `--sarif-out PATH` instead of `--sarif` when you need both formats.
 It keeps line-aware JSON on stdout and writes SARIF to a new file. Both
@@ -298,6 +302,8 @@ native JSON paths or the comparison result.
 For a standalone manual, pass `--single` followed by the old and new XML
 files instead of manifests. The same report filenames and exit codes apply.
 Run from the checkout root so SARIF can use a relative path to the current file.
+When using detached snapshots of the same file, pass `--sarif-path=docs/manual.xml`
+after `--single` to set the repository-relative annotation path explicitly.
 
 ```sh
 GUTTER="$PWD/.venv/bin/gutter" bash examples/revision-gate/run.sh --single \

@@ -123,6 +123,8 @@ def verify(wheelhouse):
               "fixtures/inline-glossary-renamed.xml"), 1),
             (("--baseline", "fixtures/manual.xml", "fixtures/manual.xml"), 0),
             (("--locations", "--baseline", "fixtures/manual.xml", "fixtures/manual-revised.xml"), 1),
+            (("--sarif", "--sarif-path", "docs & notes/manual.xml", "--baseline",
+              "fixtures/manual.xml", "fixtures/manual-revised.xml"), 1),
             (("--source-lines", "fixtures/manual.xml"), 0),
             (("--summary", "--source-lines", "--baseline",
               "fixtures/manual.xml", "fixtures/manual-revised.xml"), 1),

@@ -385,6 +385,8 @@ def main():
                         help="save a new SARIF file while emitting line-aware JSON to stdout")
     parser.add_argument("--sarif-prefix", metavar="DIR",
                         help="prefix corpus SARIF source paths with a repository-relative directory")
+    parser.add_argument("--sarif-path", metavar="FILE",
+                        help="use a repository-relative SARIF path for a standalone manual")
     parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
@@ -399,6 +401,12 @@ def main():
             parser.error("--sarif-prefix requires --corpus and either --sarif or --sarif-out")
         if not canonical_relative_path(sarif_prefix):
             parser.error("--sarif-prefix must be a canonical relative directory")
+    sarif_path = args.sarif_path
+    if sarif_path is not None:
+        if args.corpus or not wants_sarif:
+            parser.error("--sarif-path requires a standalone manual and either --sarif or --sarif-out")
+        if not canonical_relative_path(sarif_path):
+            parser.error("--sarif-path must be a canonical relative file path")
     source_lines = args.source_lines or wants_sarif
     locations = args.locations or source_lines
     try:
@@ -421,8 +429,8 @@ def main():
             if source_lines:
                 add_source_lines(result, current, baseline)
         if wants_sarif:
-            source = None if args.corpus else portable_source_name(args.input)
-            baseline_source = (portable_source_name(args.baseline)
+            source = None if args.corpus else (sarif_path or portable_source_name(args.input))
+            baseline_source = ((sarif_path or portable_source_name(args.baseline))
                                if args.baseline is not None else None)
             sarif_report = render_sarif(
                 result, source=source, baseline_source=baseline_source, corpus_prefix=sarif_prefix,

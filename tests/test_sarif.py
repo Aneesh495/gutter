@@ -119,6 +119,21 @@ class CorpusSarif(unittest.TestCase):
             self.assertIn("--sarif-prefix requires --corpus and", bad.stderr)
             self.assertEqual(bad.stdout, "")
 
+    def test_standalone_sarif_path_rejects_invalid_paths_before_reading(self):
+        manual = self.root / "missing.xml"
+        for value in ("/docs/manual.xml", "../manual.xml", "docs/../manual.xml",
+                      "docs/manual.xml/", "docs/manual%20notes.xml", ""):
+            with self.subTest(value=value):
+                run = self.cli("--sarif", "--sarif-path", value, str(manual))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("--sarif-path must be a canonical relative file path", run.stderr)
+                self.assertEqual(run.stdout, "")
+        for flags in ((), ("--sarif", "--corpus")):
+            run = self.cli(*flags, "--sarif-path=docs/manual.xml", str(manual))
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertIn("--sarif-path requires a standalone manual", run.stderr)
+            self.assertEqual(run.stdout, "")
+
     def test_duplicate_anchor_uses_one_primary_and_related_declarations(self):
         self.write_files({"duplicate.xml": '\n<anchor xml:id="twice"/>\n\n'
                                             '<para xml:id="twice"/>\n<section xml:id="twice"/>'})
