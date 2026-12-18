@@ -1,0 +1,6 @@
+<article xmlns="http://docbook.org/ns/docbook">
+<title>Field manual</title>
+<para xml:id="cold">Cold start.</para>
+<para xml:id="warm">Warm start.</para>
+<para xml:id="lookup"><indexterm zone="cold&#x9;warm"><primary>Boot</primary></indexterm></para>
+</article>

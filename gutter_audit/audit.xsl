@@ -122,7 +122,7 @@
     </xsl:if>
   </xsl:function>
 
-  <xsl:function name="g:range-finding" as="map(*)">
+  <xsl:function name="g:index-finding" as="map(*)">
     <xsl:param name="marker" as="element(db:indexterm)"/>
     <xsl:param name="target" as="xs:string"/>
     <xsl:param name="code" as="xs:string"/>
@@ -146,7 +146,7 @@
         else if (exists($starts[. >> $end])) then 'reversed-index-range'
         else ()"/>
       <xsl:if test="exists($code)">
-        <xsl:sequence select="g:range-finding(., $id, $code)"/>
+        <xsl:sequence select="g:index-finding(., $id, $code)"/>
       </xsl:if>
     </xsl:for-each>
     <xsl:for-each select="$document//db:indexterm[@class = 'startofrange'][@xml:id]">
@@ -157,15 +157,44 @@
         <xsl:variable name="ends" select="key('index-range-ends', $id, $document)"/>
         <xsl:choose>
           <xsl:when test="empty($ends)">
-            <xsl:sequence select="g:range-finding($start, $id, 'missing-index-range-end')"/>
+            <xsl:sequence select="g:index-finding($start, $id, 'missing-index-range-end')"/>
           </xsl:when>
           <xsl:otherwise>
             <!-- Reversed markers are already reported. Keep the first later one. -->
             <xsl:sequence select="$ends[. >> $start][position() gt 1] !
-              g:range-finding(., $id, 'extra-index-range-end')"/>
+              g:index-finding(., $id, 'extra-index-range-end')"/>
           </xsl:otherwise>
         </xsl:choose>
       </xsl:if>
+    </xsl:for-each>
+  </xsl:function>
+
+  <xsl:function name="g:index-zone-findings" as="map(*)*">
+    <xsl:param name="document" as="document-node()"/>
+    <xsl:for-each select="$document//db:indexterm[@zone]">
+      <xsl:variable name="marker" select="."/>
+      <xsl:variable name="ids" select="tokenize(normalize-space(@zone), '\s+')"/>
+      <!-- Report a bad ID once per marker, in first-reference order. -->
+      <xsl:for-each-group select="if (exists($ids)) then $ids else ''" group-by=".">
+        <xsl:variable name="id" select="current-grouping-key()"/>
+        <xsl:variable name="code" as="xs:string?">
+          <xsl:choose>
+            <xsl:when test="$id eq ''"><xsl:sequence select="'empty-index-zones'"/></xsl:when>
+            <xsl:when test="not($id castable as xs:NCName)">
+              <xsl:sequence select="'invalid-index-zone-id'"/>
+            </xsl:when>
+            <xsl:otherwise>
+              <xsl:variable name="matches" select="count(key('anchors', $id, $document))"/>
+              <xsl:sequence select="if ($matches eq 0) then 'missing-index-zone'
+                else if ($matches gt 1) then 'ambiguous-index-zone'
+                else ()"/>
+            </xsl:otherwise>
+          </xsl:choose>
+        </xsl:variable>
+        <xsl:if test="exists($code)">
+          <xsl:sequence select="g:index-finding($marker, $id, $code)"/>
+        </xsl:if>
+      </xsl:for-each-group>
     </xsl:for-each>
   </xsl:function>
 
@@ -268,7 +297,7 @@
           }, .)"/>
         </xsl:if>
       </xsl:for-each>
-      <xsl:sequence select="g:index-range-findings($document)"/>
+      <xsl:sequence select="(g:index-range-findings($document), g:index-zone-findings($document))"/>
       <!-- Glossary entry pointers are explicit IDREFs in this document. -->
       <xsl:for-each select="$document//db:glosssee[@otherterm] |
                             $document//db:glossseealso[@otherterm]">
