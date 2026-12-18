@@ -139,6 +139,69 @@ class RevisionGate(unittest.TestCase):
         self.assertEqual(repaired.returncode, 0, repaired.stderr)
         self.assertIn("0 introduced, 1729 persisting, 1 resolved", repaired.stderr)
 
+    @unittest.skipUnless(shutil.which("git"), "requires Git for committed snapshots")
+    def test_gate_compares_committed_snapshots_not_the_callers_worktree(self):
+        repo = self.root / "manual repo"
+        repo.mkdir()
+        git_env = {
+            **self.env,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+
+        def git(*args):
+            return subprocess.run(
+                ["git", "-c", "user.name=Gutter Fixture",
+                 "-c", "user.email=fixture@example.invalid",
+                 "-c", "commit.gpgsign=false", *args],
+                cwd=repo, env=git_env, check=True, capture_output=True, text=True,
+                timeout=15,
+            ).stdout.strip()
+
+        git("init", "-q")
+
+        def commit_snapshot(revision):
+            for item in repo.iterdir():
+                if item.name == ".git":
+                    continue
+                if item.is_dir():
+                    shutil.rmtree(item)
+                else:
+                    item.unlink()
+            shutil.copytree(self.snapshots / revision, repo, dirs_exist_ok=True)
+            # Keep the same manifest bytes across revisions; only the XML changes.
+            shutil.copyfile(self.snapshots / "baseline" / "manifest.json", repo / "manifest.json")
+            git("add", "-A")
+            git("commit", "-qm", revision)
+            return git("rev-parse", "HEAD")
+
+        base = commit_snapshot("baseline")
+        broken = commit_snapshot("candidate")
+        fixed = commit_snapshot("repaired")
+        self.assertEqual(git("diff", "--name-only", base, broken).splitlines(),
+                         ["service/diagnostics.xml", "service/setup.xml"])
+        (repo / "index.xml").write_text("not even XML", encoding="utf-8")
+        baseline = self.root / "pinned baseline"
+        git("worktree", "add", "--quiet", "--detach", str(baseline), base)
+        expected = ((broken, 1, 1), (fixed, 0, 0))
+        for ref, exit_code, introduced in expected:
+            with self.subTest(ref=ref):
+                current = self.root / f"pinned current {exit_code}"
+                artifacts = self.root / f"artifacts {exit_code}"
+                git("worktree", "add", "--quiet", "--detach", str(current), ref)
+                result = subprocess.run(
+                    ["bash", str(EXAMPLE / "run.sh"), str(baseline / "manifest.json"),
+                     str(current / "manifest.json"), str(artifacts)],
+                    cwd=repo, env={**self.env, "GUTTER": self.env["GUTTER_TEST_BIN"]},
+                    capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, exit_code, result.stderr)
+                report = json.loads((artifacts / "changes.json").read_bytes())
+                source = next(d["report"] for d in report["documents"] if d["path"] == "index.xml")
+                self.assertEqual(len(source["introduced"]), introduced)
+                self.assertIn(f"{introduced} introduced, 1 persisting, 1 resolved", result.stderr)
+        self.assertEqual((repo / "index.xml").read_text(), "not even XML")
+
     def test_gate_invokes_the_audit_once(self):
         calls = self.root / "audit calls"
         wrapped = self.root / "counted gutter"
