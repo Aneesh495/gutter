@@ -62,6 +62,63 @@ class CorpusSarif(unittest.TestCase):
         self.manifest.write_text(json.dumps({"documents": [name, "target.xml"]}), encoding="utf-8")
         self.assertEqual(self.audit("--sarif", "--summary").stdout, completed.stdout)
 
+    def test_prefix_rebases_current_and_resolved_locations_without_changing_json(self):
+        before = self.root / "baseline checkout"
+        before.mkdir()
+        old = self.write_files({
+            "intro.xml": '<xref linkend="old-target"/>',
+            "removed.xml": '<xref linkend="deleted-target"/>',
+        }, directory=before.name)
+        self.write_files({"intro.xml": '<xref linkend="new-target"/>'})
+        args = ("--baseline-corpus", str(old))
+        prefix = "docs & notes/manual"
+        standalone = self.audit(*args, "--sarif", "--sarif-prefix", prefix)
+        self.assertEqual(standalone.returncode, 1, standalone.stderr)
+        entries = json.loads(standalone.stdout)["runs"][0]["results"]
+        introduced, = [e for e in entries if e["baselineState"] == "new"]
+        resolved = [e for e in entries if e["baselineState"] == "absent"]
+        self.assertEqual(len(resolved), 2)
+        self.assertEqual(introduced["locations"][0]["physicalLocation"], {
+            "artifactLocation": {"uri": "docs%20%26%20notes/manual/intro.xml"},
+            "region": {"startLine": 1},
+        })
+        self.assertEqual({e["properties"]["gutterBaselineSource"]["uri"] for e in resolved},
+                         {"docs%20%26%20notes/manual/intro.xml",
+                          "docs%20%26%20notes/manual/removed.xml"})
+        self.assertTrue(all("locations" not in e for e in resolved))
+        self.assertNotIn(str(self.root), standalone.stdout)
+
+        sidecar = self.root / "rebased.sarif"
+        combined = self.audit(*args, "--sarif-out", str(sidecar), "--sarif-prefix", prefix)
+        self.assertEqual(combined.returncode, 1, combined.stderr)
+        self.assertEqual(sidecar.read_text(encoding="utf-8"), standalone.stdout)
+        self.assertEqual(json.loads(combined.stdout), json.loads(self.audit(*args, "--source-lines").stdout))
+
+    def test_prefix_applies_to_all_duplicate_anchor_locations(self):
+        self.write_files({"duplicate.xml": '<anchor xml:id="x"/>\n<anchor xml:id="x"/>'})
+        result = self.audit("--sarif", "--sarif-prefix", "handbook")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        finding, = json.loads(result.stdout)["runs"][0]["results"]
+        self.assertEqual(finding["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+                         "handbook/duplicate.xml")
+        self.assertEqual(finding["relatedLocations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+                         "handbook/duplicate.xml")
+
+    def test_prefix_rejects_noncanonical_paths_and_requires_corpus_sarif(self):
+        self.write_files({"intro.xml": "<para>OK</para>"})
+        for value in ("/docs", "../docs", "docs/./guide", "docs//guide",
+                      "docs/", "", "root%20dir", "docs#one", "C:\\docs"):
+            with self.subTest(value=value):
+                bad = self.audit("--sarif", "--sarif-prefix", value)
+                self.assertEqual(bad.returncode, 2)
+                self.assertIn("canonical relative directory", bad.stderr)
+                self.assertEqual(bad.stdout, "")
+        for bad in (self.audit("--sarif-prefix", "docs"),
+                    self.cli("--sarif", "--sarif-prefix", "docs", str(self.docs / "intro.xml"))):
+            self.assertEqual(bad.returncode, 2)
+            self.assertIn("--sarif-prefix requires --corpus and", bad.stderr)
+            self.assertEqual(bad.stdout, "")
+
     def test_duplicate_anchor_uses_one_primary_and_related_declarations(self):
         self.write_files({"duplicate.xml": '\n<anchor xml:id="twice"/>\n\n'
                                             '<para xml:id="twice"/>\n<section xml:id="twice"/>'})

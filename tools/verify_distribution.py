@@ -129,6 +129,9 @@ def verify(wheelhouse):
             (("--locations", "--corpus", "fixtures/corpus/manifest.json"), 1),
             (("--source-lines", "--corpus", "fixtures/corpus/manifest.json"), 1),
             (("--summary", "--sarif", "--corpus", "fixtures/corpus/manifest.json"), 1),
+            (("--sarif", "--corpus", "--sarif-prefix", "docs & notes/manual",
+              "--baseline-corpus", "fixtures/corpus-baseline/manifest.json",
+              "fixtures/corpus/manifest.json"), 1),
             # Exercise an input error after parsing; usage text intentionally
             # names the different checkout and installed entry points.
             (("--sarif", "--corpus", "fixtures/nonexistent.json"), 2),

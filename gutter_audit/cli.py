@@ -89,6 +89,12 @@ def document_names(config, paths):
     return names
 
 
+def canonical_relative_path(name):
+    return (name.isprintable()
+            and not any(ch in name for ch in "\\:#?%")
+            and not any(part in ("", ".", "..") for part in name.split("/")))
+
+
 def document_paths(manifest):
     if not manifest.is_file():
         raise ValueError("manifest must be a regular file")
@@ -113,14 +119,12 @@ def document_paths(manifest):
     for name in names:
         if not isinstance(name, str):
             raise ValueError("document paths must be strings")
-        parts = name.split("/")
-        if (not name.isprintable() or any(ch in name for ch in "\\:#?%")
-                or any(part in ("", ".", "..") for part in parts)):
+        if not canonical_relative_path(name):
             raise ValueError(f"noncanonical document path {name!r}")
         if name in paths:
             raise ValueError(f"duplicate document path {name!r}")
         try:
-            path = root.joinpath(*parts).resolve(strict=True)
+            path = root.joinpath(*name.split("/")).resolve(strict=True)
             if not path.is_relative_to(root):
                 raise ValueError("resolves outside the manifest directory")
             info = path.stat()
@@ -379,6 +383,8 @@ def main():
     output.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0 for an audit or comparison")
     output.add_argument("--sarif-out", type=Path,
                         help="save a new SARIF file while emitting line-aware JSON to stdout")
+    parser.add_argument("--sarif-prefix", metavar="DIR",
+                        help="prefix corpus SARIF source paths with a repository-relative directory")
     parser.add_argument("--summary", action="store_true", help="also print a short CI summary to stderr")
     parser.add_argument("input", type=Path, help="current DocBook manual or JSON manifest with --corpus")
     args = parser.parse_args()
@@ -387,6 +393,12 @@ def main():
     if args.sarif and (args.locations or args.source_lines):
         parser.error("--sarif supplies its own source locations")
     wants_sarif = args.sarif or args.sarif_out is not None
+    sarif_prefix = args.sarif_prefix
+    if sarif_prefix is not None:
+        if not (args.corpus and wants_sarif):
+            parser.error("--sarif-prefix requires --corpus and either --sarif or --sarif-out")
+        if not canonical_relative_path(sarif_prefix):
+            parser.error("--sarif-prefix must be a canonical relative directory")
     source_lines = args.source_lines or wants_sarif
     locations = args.locations or source_lines
     try:
@@ -412,7 +424,9 @@ def main():
             source = None if args.corpus else portable_source_name(args.input)
             baseline_source = (portable_source_name(args.baseline)
                                if args.baseline is not None else None)
-            sarif_report = render_sarif(result, source=source, baseline_source=baseline_source)
+            sarif_report = render_sarif(
+                result, source=source, baseline_source=baseline_source, corpus_prefix=sarif_prefix,
+            )
             if args.sarif:
                 report = sarif_report
             else:

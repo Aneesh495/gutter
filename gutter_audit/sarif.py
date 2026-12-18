@@ -105,15 +105,16 @@ def document_results(detail, current_path, baseline_path=None):
         yield result_for(baseline_uri, finding, state="absent")
 
 
-def render_sarif(report, *, source=None, baseline_source=None):
+def render_sarif(report, *, source=None, baseline_source=None, corpus_prefix=None):
     """Use portable source URIs and one result per native finding."""
     identity = report.get("format"), report.get("kind")
     if identity in ((6, "corpus"), (7, "corpus-comparison")):
         # Paths have already been validated by the corpus reader.
+        prefix = corpus_prefix + "/" if corpus_prefix is not None else ""
         results = [
             result
             for entry in report["documents"]
-            for result in document_results(entry["report"], entry["path"])
+            for result in document_results(entry["report"], prefix + entry["path"])
         ]
     elif identity[0] == 5 and source is not None:
         results = list(document_results(report, source, baseline_source))
