@@ -257,6 +257,34 @@ Use read-only snapshots during the comparison. The example invokes Gutter
 once for both formats, so they describe the same loaded documents. It
 needs a fresh artifact directory and does not upload data.
 
+In CI, give the gate two committed snapshots rather than pointing both
+manifests at your working tree. For example, with both commits fetched
+and the manifest stored as `docs/manifest.json`:
+
+```bash
+# BASE_SHA and HEAD_SHA are the two full commit IDs selected by CI.
+snapshots="$(mktemp -d)"
+cleanup_snapshots() {
+  git worktree remove -- "$snapshots/current" 2>/dev/null || :
+  git worktree remove -- "$snapshots/baseline" 2>/dev/null || :
+  rmdir -- "$snapshots"
+}
+trap cleanup_snapshots EXIT
+git worktree add --detach "$snapshots/baseline" "$BASE_SHA" || exit 2
+git worktree add --detach "$snapshots/current" "$HEAD_SHA" || exit 2
+status=0
+bash /path/to/gutter/examples/revision-gate/run.sh \
+  "$snapshots/baseline/docs/manifest.json" \
+  "$snapshots/current/docs/manifest.json" \
+  "$PWD/gutter-artifacts" || status=$?
+exit "$status"
+```
+
+Install Gutter on the CI runner first. Keep the report directory outside
+both worktrees so cleanup doesn't remove the evidence. Choose the actual
+PR base and head you want to compare; in a shallow checkout, fetch both
+before running the gate.
+
 To exercise the same workflow at the 32-document manifest limit, pass
 `--stress` to the generator and use a fresh output directory. This adds
 18 station appendices with repeated, pre-existing findings. The broken
