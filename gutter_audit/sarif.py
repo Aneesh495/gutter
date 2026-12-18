@@ -6,6 +6,7 @@ SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sar
 LABELS = {
     "ambiguous-callout-area": "More than one declaration matches the callout area",
     "ambiguous-footnote": "More than one declaration matches the footnote reference",
+    "ambiguous-glossary-target": "More than one declaration matches the glossary reference",
     "ambiguous-index-range-start": "More than one declaration matches the index range start",
     "ambiguous-label": "More than one declaration matches the cross-reference label",
     "ambiguous-target": "More than one anchor matches the link target",
@@ -15,6 +16,7 @@ LABELS = {
     "invalid-callout-area-id": "Callout area reference is not an XML ID",
     "missing-callout-area": "Callout area was not found",
     "missing-footnote": "Referenced footnote was not found",
+    "missing-glossary-target": "Referenced glossary entry was not found",
     "missing-index-range-end": "Index range start has no end marker",
     "missing-index-range-start": "Index range end has no matching start",
     "missing-label": "Cross-reference label was not found",
@@ -24,6 +26,7 @@ LABELS = {
     "unmapped-document-name": "Named document has no manifest binding",
     "wrong-callout-area-kind": "Referenced anchor is not a callout area element",
     "wrong-footnote-kind": "Referenced anchor is not a footnote",
+    "wrong-glossary-target-kind": "Referenced anchor is not a glossary entry",
     "wrong-index-range-start-kind": "Referenced anchor is not an index range start",
 }
 RULES = tuple(sorted(LABELS))

@@ -1,0 +1,24 @@
+<article xmlns="http://docbook.org/ns/docbook" xmlns:f="urn:foreign">
+  <title>Field manual</title>
+  <para><anchor xml:id="not-a-term"/><xref linkend="not-a-term"/></para>
+  <glossary>
+    <glossentry xml:id="thermal">
+      <glossterm>Thermal limit</glossterm>
+      <glossdef><para>Maximum safe temperature.</para></glossdef>
+    </glossentry>
+    <glossentry xml:id="heat">
+      <glossterm>Heat limit</glossterm>
+      <glosssee otherterm="thermal">Thermal limit</glosssee>
+    </glossentry>
+    <glossentry xml:id="control">
+      <glossterm>Controller</glossterm>
+      <glossdef>
+        <para>Controls the cooling fans.</para>
+        <glossseealso otherterm="thermal">Thermal limit</glossseealso>
+        <glossseealso otherterm="not-a-term">Invalid link</glossseealso>
+        <glossseealso>See the service manual.</glossseealso>
+        <glossseealso f:otherterm="foreign">Extension metadata.</glossseealso>
+      </glossdef>
+    </glossentry>
+  </glossary>
+</article>

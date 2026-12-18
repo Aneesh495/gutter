@@ -92,6 +92,13 @@ to the unchanged start. Otherwise it points to the offending end. These
 markers do not increase the navigation count. Index zones and the
 generated index are not audited.
 
+DocBook [See](https://tdg.docbook.org/tdg/5.2/glosssee.html) and
+[See also](https://tdg.docbook.org/tdg/5.2/glossseealso.html) elements
+with an explicit `otherterm` must point to exactly one `glossentry` in
+the same file. Renaming a glossary entry can break both forms without
+changing their text. Gutter reports the pointer's line, not the target's
+line. Text-only “See” entries are not checked.
+
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded. For a reproducible audit on real material, see
 [the pinned upstream DocBook check](docs/upstream-check.md).

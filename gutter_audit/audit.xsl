@@ -269,6 +269,23 @@
         </xsl:if>
       </xsl:for-each>
       <xsl:sequence select="g:index-range-findings($document)"/>
+      <!-- Glossary entry pointers are explicit IDREFs in this document. -->
+      <xsl:for-each select="$document//db:glosssee[@otherterm] |
+                            $document//db:glossseealso[@otherterm]">
+        <xsl:variable name="target" select="string(@otherterm)"/>
+        <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
+        <xsl:variable name="code" as="xs:string?" select="
+          if (empty($matches)) then 'missing-glossary-target'
+          else if (count($matches) gt 1) then 'ambiguous-glossary-target'
+          else if (not($matches[self::db:glossentry])) then 'wrong-glossary-target-kind'
+          else ()"/>
+        <xsl:if test="exists($code)">
+          <xsl:sequence select="g:locate(map {
+            'code': $code, 'target': $target,
+            'source': ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
+          }, .)"/>
+        </xsl:if>
+      </xsl:for-each>
     </xsl:variable>
     <xsl:sequence select="map {
       'format': $report-format, 'anchors': count($anchors), 'references': count($links),
