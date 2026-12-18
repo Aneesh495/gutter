@@ -1,0 +1,12 @@
+<article xmlns="http://docbook.org/ns/docbook">
+  <title>Motor bench manual</title>
+  <section xml:id="calibration">
+    <title>Calibrating the test bench</title>
+    <indexterm class="startofrange" xml:id="motor-calibration">
+      <primary>Test bench calibration</primary>
+    </indexterm>
+    <para>Mark the mounting bracket before loosening the motor.</para>
+    <para>Return the dial to its zero position before installing the cover.</para>
+  </section>
+  <index/>
+</article>

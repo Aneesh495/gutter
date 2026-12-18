@@ -48,6 +48,15 @@ Ambiguity is checked before element type so duplicate IDs cannot resolve
 by filtering for footnotes. These findings follow the callout findings in
 document order and are independent of navigation link counts.
 
+Explicit index range markers use the anchor key for end-to-start lookup
+and a second local key for the reverse lookup. An end with an ambiguous
+start or a start of the wrong kind is never paired. A reversed marker
+gets its own diagnostic, not an additional missing-end diagnostic.
+For a uniquely identified start, the first following marker closes the
+range and every additional following marker gets its own location. A
+start with no referring marker is blamed at the opening tag. This makes
+deleting only the end observable without rendering the index.
+
 Comparison audits each revision independently. A finding's signature is the
 ordered tuple of code, target ID, and nearest source ID. Each match
 consumes one occurrence; repeating the same bad link counts

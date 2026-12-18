@@ -108,6 +108,7 @@ def verify(wheelhouse):
             (("--summary", "--locations", "fixtures/xref-label.xml"), 1),
             (("--summary", "--locations", "fixtures/callout-areas.xml"), 1),
             (("--summary", "--source-lines", "fixtures/footnote-refs.xml"), 1),
+            (("--summary", "--source-lines", "fixtures/index-ranges.xml"), 1),
             (("--summary", "--locations", "--corpus", "fixtures/corpus-named/manifest.json"), 1),
             (("--summary", "fixtures/nonexistent.xml"), 2),
         )

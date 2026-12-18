@@ -84,6 +84,14 @@ unique anchor of the wrong element type. Findings point to the reference
 mark (for example, the table cell that reuses a footnote), not the note
 itself. These marks do not contribute to the navigation count.
 
+A [DocBook index range](https://tdg.docbook.org/tdg/5.2/indexterm.endofrange.html)
+uses a start marker with an ID and an end marker whose `startref` points to
+it. Gutter checks for a unique start in the same file, an end after that
+start, and no extra ends. If a revision removes the only end, Gutter points
+to the unchanged start. Otherwise it points to the offending end. These
+markers do not increase the navigation count. Index zones and the
+generated index are not audited.
+
 Input is a UTF-8 DocBook book or article, up to 32 MiB, without a DOCTYPE.
 Includes are not expanded. For a reproducible audit on real material, see
 [the pinned upstream DocBook check](docs/upstream-check.md).
