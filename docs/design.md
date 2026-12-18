@@ -169,14 +169,15 @@ python tools/verify_distribution.py --wheelhouse wheelhouse
 
 ## Runner checks
 
-`Verify Gutter` exercises Python 3.12 on Linux x86-64 and macOS arm64.
-Both jobs download only wheels pinned by SHA-256 in `tools/ci-lock.txt`.
+`Verify Gutter` is configured for CPython 3.12 on Linux x86-64 and on
+both Apple silicon and Intel macOS. Each job downloads only wheels pinned by
+SHA-256 in `tools/ci-lock.txt`.
 They then run the same local command, which installs from that directory,
 runs the regression suite, and builds and smoke-tests the distribution
 without a package index. No repository credentials or publishing steps
 are involved.
 
-To reproduce the entire job on either CI platform:
+To reproduce the entire job on any of those CI platforms (use a native CPython 3.12):
 
 ```sh
 python -m pip download --only-binary=:all: --no-deps --require-hashes \
