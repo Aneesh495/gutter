@@ -240,8 +240,8 @@
             then map:put($with-path, 'target-document', $name) else $with-path, $node)"/>
         </xsl:if>
       </xsl:for-each>
-      <!-- An xref's endterm is local text, not a second navigation destination. -->
-      <xsl:for-each select="$document//db:xref[@endterm]">
+      <!-- An explicit endterm supplies local text, not a second navigation destination. -->
+      <xsl:for-each select="$document//db:xref[@endterm] | $document//db:biblioref[@endterm]">
         <xsl:variable name="label" select="string(@endterm)"/>
         <xsl:variable name="matches" select="count(key('anchors', $label, $document))"/>
         <xsl:if test="$matches ne 1">
@@ -278,6 +278,22 @@
           if (empty($matches)) then 'missing-glossary-target'
           else if (count($matches) gt 1) then 'ambiguous-glossary-target'
           else if (not($matches[self::db:glossentry])) then 'wrong-glossary-target-kind'
+          else ()"/>
+        <xsl:if test="exists($code)">
+          <xsl:sequence select="g:locate(map {
+            'code': $code, 'target': $target,
+            'source': ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
+          }, .)"/>
+        </xsl:if>
+      </xsl:for-each>
+      <!-- Bibliographic IDREFs target one typed entry in the same document. -->
+      <xsl:for-each select="$document//db:biblioref[@linkend]">
+        <xsl:variable name="target" select="string(@linkend)"/>
+        <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
+        <xsl:variable name="code" as="xs:string?" select="
+          if (empty($matches)) then 'missing-bibliography-target'
+          else if (count($matches) gt 1) then 'ambiguous-bibliography-target'
+          else if (not($matches[self::db:biblioentry or self::db:bibliomixed])) then 'wrong-bibliography-target-kind'
           else ()"/>
         <xsl:if test="exists($code)">
           <xsl:sequence select="g:locate(map {
