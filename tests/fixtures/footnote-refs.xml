@@ -1,0 +1,19 @@
+<article xmlns="http://docbook.org/ns/docbook">
+  <title>Calibration notes</title>
+  <informaltable xml:id="calibration">
+    <tgroup cols="2"><tbody>
+      <row>
+        <entry>Drive shaft</entry>
+        <entry>2 mm<footnote xml:id="ambient"><para>Measured at room temperature.</para></footnote></entry>
+      </row>
+      <row>
+        <entry>Return shaft</entry>
+        <entry>3 mm<footnote xml:id="second-shaft"><para>Read at the collar.</para></footnote><footnoteref linkend="second-shaft"/></entry>
+      </row>
+      <row>
+        <entry>Brake shaft</entry>
+        <entry>1 mm<footnoteref linkend="room-temp"/></entry>
+      </row>
+    </tbody></tgroup>
+  </informaltable>
+</article>

@@ -5,16 +5,19 @@ from urllib.parse import quote
 SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
 LABELS = {
     "ambiguous-callout-area": "More than one declaration matches the callout area",
+    "ambiguous-footnote": "More than one declaration matches the footnote reference",
     "ambiguous-label": "More than one declaration matches the cross-reference label",
     "ambiguous-target": "More than one anchor matches the link target",
     "duplicate-anchor": "Anchor ID is declared more than once",
     "empty-callout-areas": "Callout has no area references",
     "invalid-callout-area-id": "Callout area reference is not an XML ID",
     "missing-callout-area": "Callout area was not found",
+    "missing-footnote": "Referenced footnote was not found",
     "missing-label": "Cross-reference label was not found",
     "missing-target": "Link target was not found",
     "unlisted-document": "Link target document is not in the manifest",
     "unmapped-document-name": "Named document has no manifest binding",
+    "wrong-footnote-kind": "Referenced anchor is not a footnote",
     "wrong-callout-area-kind": "Referenced anchor is not a callout area element",
 }
 RULES = tuple(sorted(LABELS))

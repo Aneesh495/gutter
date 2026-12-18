@@ -42,6 +42,12 @@ findings follow label findings in document and token order; repeated bad
 tokens are compared as separate occurrences. Their paths remain those
 of the referencing callout, not of the referenced marks.
 
+Footnote reuse follows the same local-key boundary. A `footnoteref` with
+`linkend` needs one anchor, and that element must be a DocBook `footnote`.
+Ambiguity is checked before element type so duplicate IDs cannot resolve
+by filtering for footnotes. These findings follow the callout findings in
+document order and are independent of navigation link counts.
+
 Comparison audits each revision independently. A finding's signature is the
 ordered tuple of code, target ID, and nearest source ID. Each match
 consumes one occurrence; repeating the same bad link counts
