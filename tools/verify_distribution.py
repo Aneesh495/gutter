@@ -93,6 +93,12 @@ def verify(wheelhouse):
             zones.read_text(encoding="utf-8").replace('xml:id="warm"', 'xml:id="running"'),
             encoding="utf-8",
         )
+        labels = work / "fixtures" / "link-label.xml"
+        labels.with_name("link-label-renamed.xml").write_text(
+            labels.read_text(encoding="utf-8").replace(
+                'xml:id="relay-caption"', 'xml:id="new-caption"'),
+            encoding="utf-8",
+        )
         # Neither invocation depends on cwd being a checkout. The console
         # command is exercised with no inherited import path.
         cases = (
@@ -127,6 +133,8 @@ def verify(wheelhouse):
               "fixtures/bibliography-renamed.xml"), 1),
             (("--source-lines", "--baseline", "fixtures/index-zones.xml",
               "fixtures/index-zones-renamed.xml"), 1),
+            (("--source-lines", "--baseline", "fixtures/link-label.xml",
+              "fixtures/link-label-renamed.xml"), 1),
             (("--summary", "fixtures/nonexistent.xml"), 2),
         )
         for args, code in cases:

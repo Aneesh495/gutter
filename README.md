@@ -66,7 +66,11 @@ document. A missing or duplicated label anchor yields `missing-label` or
 `ambiguous-label` independently of the destination check. The finding's
 `target` is the label ID and its optional XPath points to the
 `xref`. The destination count in `references` does not include labels.
-This check does not evaluate the label's text or `endterm` on `link`.
+The same check covers an empty internal [DocBook link](https://tdg.docbook.org/tdg/5.2/link.html)
+with both `linkend` and `endterm`. Whitespace and comments alone do not
+supply a label. Links with their own text or inline elements, and links
+using `xlink:href`, are not checked for a borrowed label. The audit does
+not render the borrowed text.
 
 A [DocBook callout](https://tdg.docbook.org/tdg/5.2/callout.html) may
 describe several marks in a code listing or image. Gutter checks each
