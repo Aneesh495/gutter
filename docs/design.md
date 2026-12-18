@@ -57,6 +57,14 @@ range and every additional following marker gets its own location. A
 start with no referring marker is blamed at the opening tag. This makes
 deleting only the end observable without rendering the index.
 
+Glossary “See” and “See also” entries are checked only when they declare
+an explicit `otherterm`. The same document key must have exactly one
+match before checking that it is a `glossentry`. The nearest source ID
+identifies the referencing entry; source lines identify the individual
+pointer. Text-only entries do not imply a target, and another file
+cannot satisfy the IDREF. These findings follow index range findings in
+document order without changing the navigation count.
+
 Comparison audits each revision independently. A finding's signature is the
 ordered tuple of code, target ID, and nearest source ID. Each match
 consumes one occurrence; repeating the same bad link counts
