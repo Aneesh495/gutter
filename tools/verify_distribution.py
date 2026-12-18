@@ -111,10 +111,20 @@ def verify(wheelhouse):
                 'xml:id="retry-options"', 'xml:id="retries"'),
             encoding="utf-8",
         )
+        callouts = work / "fixtures" / "shared-callouts.xml"
+        callouts.with_name("shared-callouts-renamed.xml").write_text(
+            callouts.read_text(encoding="utf-8").replace(
+                'xml:id="restart-marker"', 'xml:id="relay-marker"').replace(
+                'arearefs="restart-marker"', 'arearefs="relay-marker"'),
+            encoding="utf-8",
+        )
         # Neither invocation depends on cwd being a checkout. The console
         # command is exercised with no inherited import path.
         cases = (
             (("fixtures/manual.xml",), 0),
+            (("--source-lines", "fixtures/shared-callouts.xml"), 0),
+            (("--sarif", "--baseline", "fixtures/shared-callouts.xml",
+              "fixtures/shared-callouts-renamed.xml"), 1),
             (("--source-lines", "fixtures/synopsis-fragments.xml"), 0),
             (("--sarif", "--baseline", "fixtures/synopsis-fragments.xml",
               "fixtures/synopsis-renamed.xml"), 1),

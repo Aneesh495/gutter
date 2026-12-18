@@ -112,6 +112,12 @@ the visible text. Gutter reports the pointer's line, not the target's line.
 It does not infer links from text or `baseform`, or count these typed
 references as navigation links.
 
+A [shared callout mark](https://tdg.docbook.org/tdg/5.2/coref) with
+`linkend` must find exactly one `co` in its own file. A renamed marker
+can break an unchanged repeated mark even when its callout description
+still resolves. Gutter reports the repeated mark's line and distinguishes
+missing, duplicate and wrong-kind targets.
+
 An explicit [command synopsis reference](https://tdg.docbook.org/tdg/5.2/synopfragmentref.html)
 with `linkend` must point to one `synopfragment` in the same file. A
 renamed fragment can break an unchanged command option list; the

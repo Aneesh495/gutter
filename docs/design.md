@@ -66,6 +66,12 @@ pointer. Text-only entries do not imply a target, and another file
 cannot satisfy the IDREF. These findings follow index range findings in
 document order without changing the navigation count.
 
+A `coref/@linkend` repeats a local code callout marker. It uses the
+document's anchor key, requires exactly one `co`, and reports the
+repeated mark rather than the callout description. Neither a separate
+corpus manual nor a foreign namespace satisfies the type check. These
+findings do not increment the navigation count.
+
 A `synopfragmentref/@linkend` uses the local anchor key before checking the
 matched element is a `synopfragment`. A corpus neighbor cannot supply the
 target. Source paths and optional lines identify the reference in its

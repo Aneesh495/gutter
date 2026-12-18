@@ -283,6 +283,22 @@
         </xsl:if>
       </xsl:for-each>
       <xsl:sequence select="$document//db:callout[@arearefs] ! g:callout-findings(., $document)"/>
+      <!-- Repeated callout marks resolve to a co, not to its prose explanation. -->
+      <xsl:for-each select="$document//db:coref[@linkend]">
+        <xsl:variable name="target" select="string(@linkend)"/>
+        <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
+        <xsl:variable name="code" as="xs:string?" select="
+          if (empty($matches)) then 'missing-callout-marker'
+          else if (count($matches) gt 1) then 'ambiguous-callout-marker'
+          else if (not($matches[self::db:co])) then 'wrong-callout-marker-kind'
+          else ()"/>
+        <xsl:if test="exists($code)">
+          <xsl:sequence select="g:locate(map {
+            'code': $code, 'target': $target,
+            'source': ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
+          }, .)"/>
+        </xsl:if>
+      </xsl:for-each>
       <!-- Footnote marks are typed local references, even in a corpus. -->
       <xsl:for-each select="$document//db:footnoteref[@linkend]">
         <xsl:variable name="target" select="string(@linkend)"/>
