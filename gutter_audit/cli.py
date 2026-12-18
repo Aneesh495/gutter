@@ -325,7 +325,10 @@ def emit_report(rendered, result, input_name, summary, *, sarif=False):
             detail = f"{count} introduced" if comparison else finding_label(count)
             codes = Counter(finding["code"] for finding in findings)
             breakdown = ", ".join(f"{code}: {codes[code]}" for code in sorted(codes))
-            print(f"  {json.dumps(path)}: {detail} ({breakdown})", file=sys.stderr)
+            earliest = min((line for finding in findings for line in finding.get("lines", ())),
+                           default=None)
+            hint = f"; first at line {earliest}" if earliest is not None else ""
+            print(f"  {json.dumps(path)}: {detail} ({breakdown}){hint}", file=sys.stderr)
         if len(affected) > SUMMARY_LIMIT:
             hidden = len(affected) - SUMMARY_LIMIT
             noun = "document" if hidden == 1 else "documents"

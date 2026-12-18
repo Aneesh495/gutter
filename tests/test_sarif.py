@@ -239,7 +239,7 @@ class CorpusSarif(unittest.TestCase):
             with self.subTest(size=size):
                 self.write_files({"same.xml": '\n'.join(['<anchor xml:id="x"/>'] * size)})
                 result = self.compare(old, "--sarif")
-                native = self.compare(old)
+                native = self.compare(old, "--source-lines")
                 self.assertEqual((result.returncode, result.stderr), (expected, native.stderr))
                 entry, = json.loads(result.stdout)["runs"][0]["results"]
                 self.assertEqual(entry["baselineState"], "unchanged" if size == 3 else "updated")

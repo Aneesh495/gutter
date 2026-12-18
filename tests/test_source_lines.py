@@ -42,7 +42,7 @@ class SourceLines(unittest.TestCase):
         result = self.report(current, None, "--source-lines", "--summary")
         legacy = self.report(current, None, "--locations", "--summary")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(legacy.stderr, result.stderr)
+        self.assertEqual(result.stderr, legacy.stderr.rstrip("\n") + "; first at line 2\n")
         report = json.loads(result.stdout)
         self.assertEqual(report["format"], 5)
         self.assertEqual([f.pop("lines") for f in report["findings"]], [[2, 10], [3], [5], [8]])

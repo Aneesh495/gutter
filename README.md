@@ -141,7 +141,10 @@ Pass `--summary` to print one headline and up to eight affected documents
 to stderr. The headline counts all findings; each listed document breaks
 down the findings by code. A comparison lists only files with introduced
 findings, while headline totals include persisting and resolved findings.
-Standalone audits list all files with findings. An invalid input still emits
+When source lines are available (including with SARIF), each listed file
+also gives the earliest line among the findings it counts. Older debt
+and baseline lines never affect this hint. Standalone audits count all
+files with findings, even if the summary omits some names. An invalid input still emits
 only the error. JSON output and exit codes are exactly the same with or
 without the flag, so a build can capture JSON without hiding the summary:
 

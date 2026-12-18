@@ -42,7 +42,10 @@ class CorpusSourceLines(unittest.TestCase):
         result = self.run_cli(manifest, "--source-lines")
         legacy = self.run_cli(manifest, "--locations")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(result.stderr, legacy.stderr)
+        headline, first, second = legacy.stderr.splitlines()
+        self.assertEqual(result.stderr.splitlines(), [
+            headline, first + "; first at line 2", second + "; first at line 3",
+        ])
         report = json.loads(result.stdout)
         self.assertEqual((report["format"], report["kind"]), (6, "corpus"))
         a, b = report["documents"]
@@ -70,7 +73,10 @@ class CorpusSourceLines(unittest.TestCase):
         result = self.run_cli(current, "--source-lines", baseline=old)
         legacy = self.run_cli(current, "--locations", baseline=old)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(result.stderr, legacy.stderr)
+        headline, first, second = legacy.stderr.splitlines()
+        self.assertEqual(result.stderr.splitlines(), [
+            headline, first + "; first at line 2", second + "; first at line 3",
+        ])
         report = json.loads(result.stdout)
         self.assertEqual((report["format"], report["kind"]), (7, "corpus-comparison"))
         by_path = {entry["path"]: entry for entry in report["documents"]}
