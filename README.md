@@ -112,6 +112,13 @@ the visible text. Gutter reports the pointer's line, not the target's line.
 It does not infer links from text or `baseform`, or count these typed
 references as navigation links.
 
+An explicit [command synopsis reference](https://tdg.docbook.org/tdg/5.2/synopfragmentref.html)
+with `linkend` must point to one `synopfragment` in the same file. A
+renamed fragment can break an unchanged command option list; the
+diagnostic locates the reference, not the definition. Missing, duplicate
+and wrong-kind targets are distinct findings. The navigation count
+does not include synopsis references.
+
 An explicit local [bibliography reference](https://tdg.docbook.org/tdg/5.2/biblioref.html)
 with `linkend` must point to one `biblioentry` or `bibliomixed`.
 Its optional `endterm` is checked separately as a local label, not as a

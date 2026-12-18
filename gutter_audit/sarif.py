@@ -11,6 +11,7 @@ LABELS = {
     "ambiguous-index-range-start": "More than one declaration matches the index range start",
     "ambiguous-index-zone": "More than one anchor matches the index zone",
     "ambiguous-label": "More than one declaration matches the cross-reference label",
+    "ambiguous-synopsis-fragment": "More than one declaration matches the command synopsis reference",
     "ambiguous-target": "More than one anchor matches the link target",
     "duplicate-anchor": "Anchor ID is declared more than once",
     "empty-callout-areas": "Callout has no area references",
@@ -26,6 +27,7 @@ LABELS = {
     "missing-index-range-start": "Index range end has no matching start",
     "missing-index-zone": "Referenced index zone was not found",
     "missing-label": "Cross-reference label was not found",
+    "missing-synopsis-fragment": "Referenced command synopsis fragment was not found",
     "missing-target": "Link target was not found",
     "reversed-index-range": "Index range end precedes its start",
     "unlisted-document": "Link target document is not in the manifest",
@@ -35,6 +37,7 @@ LABELS = {
     "wrong-footnote-kind": "Referenced anchor is not a footnote",
     "wrong-glossary-target-kind": "Referenced anchor is not a glossary entry",
     "wrong-index-range-start-kind": "Referenced anchor is not an index range start",
+    "wrong-synopsis-fragment-kind": "Referenced anchor is not a command synopsis fragment",
 }
 RULES = tuple(sorted(LABELS))
 RULE_INDEX = {code: index for index, code in enumerate(RULES)}

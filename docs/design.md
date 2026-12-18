@@ -57,13 +57,20 @@ range and every additional following marker gets its own location. A
 start with no referring marker is blamed at the opening tag. This makes
 deleting only the end observable without rendering the index.
 
-Glossary “See” and “See also” entries are checked only when they declare
-an explicit `otherterm`. The same document key must have exactly one
+Glossary “See” and “See also” entries are checked with an explicit
+`otherterm`. Inline `firstterm` and `glossterm` require an explicit
+`linkend` for this check. The same document key must have exactly one
 match before checking that it is a `glossentry`. The nearest source ID
 identifies the referencing entry; source lines identify the individual
 pointer. Text-only entries do not imply a target, and another file
 cannot satisfy the IDREF. These findings follow index range findings in
 document order without changing the navigation count.
+
+A `synopfragmentref/@linkend` uses the local anchor key before checking the
+matched element is a `synopfragment`. A corpus neighbor cannot supply the
+target. Source paths and optional lines identify the reference in its
+command synopsis or option group, not the definition. This check does
+not render the synopsis or increment the navigation count.
 
 A `biblioref/@linkend` is a typed local IDREF. The shared anchor key
 must yield one match before the stylesheet checks for `biblioentry` or
