@@ -79,6 +79,34 @@ class Summary(unittest.TestCase):
                          [f'  "{n}": 2 findings (missing-target: 2)' for n in names[:8]])
         self.assertEqual(lines[-1], "  4 more affected documents; see JSON for details")
 
+    def test_located_summary_points_to_earliest_active_line_not_first_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline, current = root / "old.xml", root / "new.xml"
+            body = ('<xref linkend="known-old-debt"/>\n'
+                    '<xref linkend="renamed"/>\n'
+                    '<para xml:id="renamed"/>\n'
+                    '<para xml:id="duplicated"/>\n'
+                    '<para xml:id="unique"/>')
+            baseline.write_text(article(body), encoding="utf-8")
+            current.write_text(article(body.replace('xml:id="renamed"', 'xml:id="new-id"')
+                                       .replace('xml:id="unique"', 'xml:id="duplicated"')),
+                               encoding="utf-8")
+            result = self.paired("--source-lines", "--baseline", baseline, current)
+            annotated = self.paired("--sarif", "--baseline", baseline, current)
+        introduced = json.loads(result.stdout)["introduced"]
+        paths = {f["code"]: f["lines"] for f in introduced}
+        self.assertEqual(result.returncode, 1)
+        self.assertLess(paths["missing-target"][0], paths["duplicate-anchor"][0])
+        self.assertIn(f'; first at line {paths["missing-target"][0]}', result.stderr)
+        self.assertEqual(result.stderr, annotated.stderr)
+
+    def test_corpus_summary_uses_source_not_the_destination_or_manifest(self):
+        current = FIXTURES / "corpus/manifest.json"
+        result = self.paired("--corpus", "--source-lines", current)
+        self.assertIn('"intro.xml": 1 finding (missing-target: 1); first at line 6',
+                      result.stderr)
+
     def test_invalid_input_still_has_only_the_input_error(self):
         bad = FIXTURES / "not-present.xml"
         plain = gutter(bad)
