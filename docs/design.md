@@ -185,6 +185,9 @@ python -m pip download --only-binary=:all: --no-deps --require-hashes \
 bash tools/verify_ci.sh wheelhouse
 ```
 
-The CI lock is specific to those runner architectures and Python 3.12.
+If the default `python` is not CPython 3.12, use that same version for the
+download step and run `PYTHON=python3.12 bash tools/verify_ci.sh wheelhouse`.
+`PYTHON` is a single executable name or path, not a string of shell options.
+The lock is specific to the runner architectures and Python 3.12.
 For other supported Python/platform combinations, use the ordinary
 checkout or install instructions rather than this lock.
