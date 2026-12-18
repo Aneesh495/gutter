@@ -169,14 +169,18 @@ current source even if only the link target changed.
 
 ### SARIF for annotation consumers
 
-To make a standalone corpus audit readable by SARIF consumers, select
+To make an audit readable by annotation tools, select
 [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html):
 
 ```sh
-.venv/bin/gutter --corpus --sarif --summary tests/fixtures/corpus/manifest.json > gutter.sarif
+.venv/bin/gutter --sarif --summary tests/fixtures/xref-label.xml > single.sarif
+.venv/bin/gutter --corpus --sarif --summary tests/fixtures/corpus/manifest.json > corpus.sarif
 ```
 
-Use the manifest's directory as the source root when configuring your
+For a standalone manual, run from the source root so the report can use
+the filename relative to that directory. An input outside the working
+directory is represented by its basename rather than an absolute path.
+For a corpus, use the manifest's directory as the source root when configuring your
 viewer. SARIF contains relative, percent-encoded source paths and 1-based
 lines. A broken cross-file link points to the link, not its destination.
 Duplicate anchors produce one result, with later declarations listed as
@@ -202,7 +206,8 @@ A clean standalone audit emits no results and exits 0. Comparisons exit
 1 only for native introduced findings, even when the log also contains
 persisting or resolved results. Invalid input exits 2 without a partial
 log. The optional summary stays on stderr. This flag supplies its own
-locations, works with corpus manifests only, and does not upload the log.
+locations, and does not upload the log. For single-file comparisons use
+`--baseline OLD.xml CURRENT.xml` without `--corpus`.
 
 Use `--sarif-out PATH` instead of `--sarif` when you need both formats.
 It keeps line-aware JSON on stdout and writes SARIF to a new file. Both

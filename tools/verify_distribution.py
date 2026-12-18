@@ -135,6 +135,9 @@ def verify(wheelhouse):
               "fixtures/index-zones-renamed.xml"), 1),
             (("--source-lines", "--baseline", "fixtures/link-label.xml",
               "fixtures/link-label-renamed.xml"), 1),
+            (("--sarif", "--summary", "fixtures/xref-label.xml"), 1),
+            (("--sarif", "--baseline", "fixtures/link-label.xml",
+              "fixtures/link-label-renamed.xml"), 1),
             (("--summary", "fixtures/nonexistent.xml"), 2),
         )
         for args, code in cases:
