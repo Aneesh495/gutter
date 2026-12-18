@@ -300,10 +300,13 @@
         </xsl:if>
       </xsl:for-each>
       <xsl:sequence select="(g:index-range-findings($document), g:index-zone-findings($document))"/>
-      <!-- Glossary entry pointers are explicit IDREFs in this document. -->
+      <!-- Both inline terms and glossary cross-references require a glossary entry. -->
       <xsl:for-each select="$document//db:glosssee[@otherterm] |
-                            $document//db:glossseealso[@otherterm]">
-        <xsl:variable name="target" select="string(@otherterm)"/>
+                            $document//db:glossseealso[@otherterm] |
+                            $document//db:firstterm[@linkend] |
+                            $document//db:glossterm[@linkend]">
+        <xsl:variable name="target" select="string(if (self::db:glosssee or self::db:glossseealso)
+          then @otherterm else @linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
           if (empty($matches)) then 'missing-glossary-target'

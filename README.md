@@ -103,11 +103,14 @@ a bad ID in one list reports it once at that index term. These checks do
 not render the index or count its entries as navigation links.
 
 DocBook [See](https://tdg.docbook.org/tdg/5.2/glosssee.html) and
-[See also](https://tdg.docbook.org/tdg/5.2/glossseealso.html) elements
-with an explicit `otherterm` must point to exactly one `glossentry` in
-the same file. Renaming a glossary entry can break both forms without
-changing their text. Gutter reports the pointer's line, not the target's
-line. Text-only “See” entries are not checked.
+[See also](https://tdg.docbook.org/tdg/5.2/glossseealso.html) use `otherterm`;
+inline [firstterm](https://tdg.docbook.org/tdg/5.2/firstterm.html) and
+[glossterm](https://tdg.docbook.org/tdg/5.2/glossterm.html) use `linkend`.
+These explicit pointers must resolve to exactly one `glossentry` in the
+same file. Renaming a glossary entry can break either form without changing
+the visible text. Gutter reports the pointer's line, not the target's line.
+It does not infer links from text or `baseform`, or count these typed
+references as navigation links.
 
 An explicit local [bibliography reference](https://tdg.docbook.org/tdg/5.2/biblioref.html)
 with `linkend` must point to one `biblioentry` or `bibliomixed`.

@@ -87,3 +87,45 @@ class GlossaryLinks(unittest.TestCase):
             })
             rules = run["tool"]["driver"]["rules"]
             self.assertEqual(rules[result["ruleIndex"]]["id"], result["ruleId"])
+
+    def test_inline_terms_detect_an_unchanged_link_after_entry_rename(self):
+        fixture = ROOT / "tests" / "fixtures" / "inline-glossary-links.xml"
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory) / "revised.xml"
+            candidate.write_text(fixture.read_text(encoding="utf-8").replace(
+                'xml:id="thermal"', 'xml:id="heat-cap"'), encoding="utf-8")
+            clean = self.cli("--source-lines", fixture)
+            revised = self.cli("--source-lines", "--baseline", fixture, candidate)
+            repaired = self.cli("--source-lines", "--baseline", candidate, fixture)
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        self.assertEqual(json.loads(clean.stdout)["findings"], [])
+        self.assertEqual(json.loads(clean.stdout)["references"], 0)
+        self.assertEqual(revised.returncode, 1, revised.stderr or revised.stdout)
+        self.assertEqual(repaired.returncode, 0, repaired.stderr)
+        changes = json.loads(revised.stdout)
+        self.assertEqual([
+            (finding["code"], finding["target"], finding["source"], finding["lines"])
+            for finding in changes["introduced"]
+        ], [
+            ("missing-glossary-target", "thermal", "overview", [4]),
+            ("missing-glossary-target", "thermal", "overview", [5]),
+        ])
+        self.assertEqual(json.loads(repaired.stdout)["resolved"], changes["introduced"])
+
+    def test_inline_glossary_refs_require_one_typed_destination(self):
+        fixture = ROOT / "tests" / "fixtures" / "inline-glossary-links.xml"
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory) / "revised.xml"
+            candidate.write_text(fixture.read_text(encoding="utf-8")
+                .replace('<firstterm linkend="thermal">', '<firstterm linkend="overview">')
+                .replace('<glossary>', '<glossary><anchor xml:id="thermal"/>'),
+                encoding="utf-8")
+            revised = self.cli("--source-lines", candidate)
+        self.assertEqual(revised.returncode, 1, revised.stderr or revised.stdout)
+        self.assertEqual([
+            (finding["code"], finding["target"], finding["lines"])
+            for finding in json.loads(revised.stdout)["findings"][1:]
+        ], [
+            ("wrong-glossary-target-kind", "overview", [4]),
+            ("ambiguous-glossary-target", "thermal", [5]),
+        ])
