@@ -45,6 +45,16 @@ SPEC_ARTICLES = {
 }
 
 
+# Complete books from the xslTNG renderer suite, not production manuscripts.
+# Names, original byte hashes and the independent tag/attribute witnesses are fixed.
+TYPED_BOOKS = (
+    ("bibliography.007.xml", "f050818e7f8e009502dd7d65823eda1fc61ec87a",
+     "bib.xml", "bibliomixed", ("biblioref",), "linkend", "missing-bibliography-target"),
+    ("glossary.001.xml", "7774677fdf72edcb0b5b5ef336cf7435c4524bee",
+     "apricot", "glossentry", ("glosssee", "glossseealso"), "otherterm", "missing-glossary-target"),
+)
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -102,13 +112,17 @@ def snapshot(work, name, book):
     folder = work / name
     folder.mkdir()
     xml = folder / "reference.xml"
-    ET.ElementTree(book).write(xml, encoding="utf-8", xml_declaration=True)
+    if isinstance(book, bytes):
+        xml.write_bytes(book)
+    else:
+        ET.ElementTree(book).write(xml, encoding="utf-8", xml_declaration=True)
     manifest = folder / "manifest.json"
     manifest.write_text('{"documents":["reference.xml"]}\n', encoding="utf-8")
     return manifest, xml
 
 
-def compare(cli, work, label, old, new, *, exit_code, expected, witness_lines=()):
+def compare(cli, work, label, old, new, *, exit_code, expected, witness_lines=(),
+            rule_id="missing-target"):
     sarif = work / (label + ".sarif")
     run = subprocess.run(
         [cli, "--source-lines", "--corpus", "--baseline-corpus", str(old),
@@ -121,7 +135,7 @@ def compare(cli, work, label, old, new, *, exit_code, expected, witness_lines=()
     report = entries[0]["report"]
     for state, want in expected.items():
         got = Counter((f["code"], f["target"]) for f in report[state])
-        require(got == Counter({("missing-target", k): v for k, v in want.items()}),
+        require(got == Counter({(rule_id, k): v for k, v in want.items()}),
                 f"{label}: wrong {state} findings: {got}")
 
     results = json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]["results"]
@@ -138,7 +152,7 @@ def compare(cli, work, label, old, new, *, exit_code, expected, witness_lines=()
         for result in results:
             if result["baselineState"] != state:
                 continue
-            require(result["ruleId"] == "missing-target", f"{label}: unexpected SARIF rule")
+            require(result["ruleId"] == rule_id, f"{label}: unexpected SARIF rule")
             if state == "absent":
                 require("locations" not in result, f"{label}: stale current annotation")
                 loc = result["properties"]["gutterBaselineSource"]
@@ -153,13 +167,70 @@ def compare(cli, work, label, old, new, *, exit_code, expected, witness_lines=()
     return {state: len(report[state]) for state in states}
 
 
+def typed_book(cli, work, sources, fixture):
+    filename, oid, anchor, kind, ref_kinds, attr, rule_id = fixture
+    with (sources / filename).open("rb") as source:
+        original = source.read(64 * 1024 + 1)
+    actual = hashlib.sha1(b"blob %d\0" % len(original) + original).hexdigest()
+    require(len(original) <= 64 * 1024 and actual == oid,
+            f"{filename}: expected pinned Git blob {oid}")
+    book = ET.fromstring(original)
+    targets = [element for element in book.iter() if element.get(ID) == anchor]
+    require(book.tag == DOC + "book" and len(targets) == 1 and targets[0].tag == DOC + kind,
+            f"{filename}: wrong typed target")
+    references = [element for element in book.iter()
+                  if element.tag in {DOC + tag for tag in ref_kinds} and element.get(attr) == anchor]
+    require(len(references) == 1, f"{filename}: expected one matching typed reference")
+    ref_attr = f'{attr}="{anchor}"'.encode("ascii")
+    lines = tuple(i for i, line in enumerate(original.splitlines(), 1) if ref_attr in line)
+    require(len(lines) == 1, f"{filename}: expected one exact witness line")
+
+    # Preserve every byte except the target ID so the reported location is
+    # also the original upstream line, not a serializer's line.
+    before = f'xml:id="{anchor}"'.encode("ascii")
+    after = f'xml:id="gutter-test-{anchor}-renamed"'.encode("ascii")
+    require(original.count(before) == 1, f"{filename}: target token is not unique")
+    patched = original.replace(before, after, 1)
+    good, _ = snapshot(work, "pristine", original)
+    broken, _ = snapshot(work, "mutated", patched)
+    change = {anchor: 1}
+    return {
+        "pristine": compare(
+            cli, work, "pristine", good, good, exit_code=0, rule_id=rule_id,
+            expected=dict(introduced={}, persisting={}, resolved={}),
+        ),
+        "anchor-renamed": compare(
+            cli, work, "anchor-renamed", good, broken, exit_code=1, rule_id=rule_id,
+            expected=dict(introduced=change, persisting={}, resolved={}), witness_lines=lines,
+        ),
+        "anchor-restored": compare(
+            cli, work, "anchor-restored", broken, good, exit_code=0, rule_id=rule_id,
+            expected=dict(introduced={}, persisting={}, resolved=change), witness_lines=lines,
+        ),
+    }
+
+
+def verify_typed(cli, sources):
+    with tempfile.TemporaryDirectory(prefix="gutter-upstream-types-") as temporary:
+        result = {}
+        for fixture in TYPED_BOOKS:
+            filename = fixture[0]
+            work = Path(temporary) / filename
+            work.mkdir()
+            result[filename] = typed_book(cli, work, sources, fixture)
+        return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", type=Path, required=True)
     parser.add_argument("--gutter", required=True, help="Path to the installed Gutter CLI")
-    parser.add_argument("--case", choices=("guide", "oasis"), default="guide",
-                        help="Check the xslTNG chapter subset or the complete OASIS drafts")
+    parser.add_argument("--case", choices=("guide", "oasis", "typed"), default="guide",
+                        help="Check the guide subset, complete OASIS drafts, or typed xslTNG fixtures")
     args = parser.parse_args()
+    if args.case == "typed":
+        print(json.dumps(verify_typed(args.gutter, args.sources), indent=2, sort_keys=True))
+        return
     ET.register_namespace("", DOC[1:-1])
     ET.register_namespace("xlink", XLINK[1:-1])
     ET.register_namespace("xi", "http://www.w3.org/2001/XInclude")
