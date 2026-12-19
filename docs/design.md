@@ -207,8 +207,11 @@ not introduce a second implementation.
 With pip and setuptools 70 or later installed, the distribution check
 builds a wheel from the source archive, installs it in a fresh environment
 without an index, and compares the installed command's stdout, stderr and
-status against the source launcher, including a broken label reference. Prepare the wheelhouse
-before running the offline check:
+status against the source launcher, including a broken label reference.
+Parity checks and the revision-gate example use the fixtures and scripts
+unpacked from the source archive. A missing or altered file fails the
+check even if the checkout still contains a working copy. Prepare the
+wheelhouse before running the offline check:
 
 ```sh
 python -m pip download -r requirements.txt -d wheelhouse
