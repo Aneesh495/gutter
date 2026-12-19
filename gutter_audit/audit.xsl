@@ -19,7 +19,7 @@
   <xsl:variable name="olink-role" as="xs:string" select="'http://docbook.org/xlink/role/olink'"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
   <xsl:key name="index-range-ends"
-    match="db:indexterm[@class = 'endofrange'][@startref]" use="string(@startref)"/>
+    match="db:indexterm[@class = 'endofrange'][@startref]" use="normalize-space(@startref)"/>
 
   <xsl:function name="g:locate" as="map(*)">
     <xsl:param name="finding" as="map(*)"/>
@@ -136,7 +136,7 @@
     <xsl:param name="document" as="document-node()"/>
     <xsl:for-each select="$document//db:indexterm[@class = 'endofrange']">
       <xsl:variable name="end" select="."/>
-      <xsl:variable name="id" select="string(@startref)"/>
+      <xsl:variable name="id" select="normalize-space(@startref)"/>
       <xsl:variable name="starts" select="key('anchors', $id, $document)"/>
       <xsl:variable name="code" as="xs:string?" select="
         if ($id eq '' or empty($starts)) then 'missing-index-range-start'
@@ -213,7 +213,7 @@
     <xsl:variable name="links" as="map(*)*">
       <xsl:for-each select="$document//db:xref[@linkend] | $document//db:link[@linkend] |
                              $document//db:*[not(@linkend)][@xlink:href] | $named-links">
-        <xsl:variable name="local" select="if (@linkend) then string(@linkend) else g:bare-fragment(.)"/>
+        <xsl:variable name="local" select="if (@linkend) then normalize-space(@linkend) else g:bare-fragment(.)"/>
         <xsl:choose>
           <xsl:when test="self::db:olink and not(@xlink:href)">
             <xsl:sequence select="g:named-reference(., string(@targetdoc), string(@targetptr), $names)"/>
@@ -273,7 +273,7 @@
       <xsl:for-each select="$document//db:xref[@endterm] | $document//db:biblioref[@endterm] |
                             $document//db:link[@linkend and @endterm and not(@xlink:href)]
                               [not(*) and normalize-space(.) eq '']">
-        <xsl:variable name="label" select="string(@endterm)"/>
+        <xsl:variable name="label" select="normalize-space(@endterm)"/>
         <xsl:variable name="matches" select="count(key('anchors', $label, $document))"/>
         <xsl:if test="$matches ne 1">
           <xsl:sequence select="g:locate(map {
@@ -285,7 +285,7 @@
       <xsl:sequence select="$document//db:callout[@arearefs] ! g:callout-findings(., $document)"/>
       <!-- Repeated callout marks resolve to a co, not to its prose explanation. -->
       <xsl:for-each select="$document//db:coref[@linkend]">
-        <xsl:variable name="target" select="string(@linkend)"/>
+        <xsl:variable name="target" select="normalize-space(@linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
           if (empty($matches)) then 'missing-callout-marker'
@@ -301,7 +301,7 @@
       </xsl:for-each>
       <!-- Footnote marks are typed local references, even in a corpus. -->
       <xsl:for-each select="$document//db:footnoteref[@linkend]">
-        <xsl:variable name="target" select="string(@linkend)"/>
+        <xsl:variable name="target" select="normalize-space(@linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
           if (empty($matches)) then 'missing-footnote'
@@ -321,7 +321,7 @@
                             $document//db:glossseealso[@otherterm] |
                             $document//db:firstterm[@linkend] |
                             $document//db:glossterm[@linkend]">
-        <xsl:variable name="target" select="string(if (self::db:glosssee or self::db:glossseealso)
+        <xsl:variable name="target" select="normalize-space(if (self::db:glosssee or self::db:glossseealso)
           then @otherterm else @linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
@@ -338,7 +338,7 @@
       </xsl:for-each>
       <!-- Synopsis references target one local command synopsis fragment. -->
       <xsl:for-each select="$document//db:synopfragmentref[@linkend]">
-        <xsl:variable name="target" select="string(@linkend)"/>
+        <xsl:variable name="target" select="normalize-space(@linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
           if (empty($matches)) then 'missing-synopsis-fragment'
@@ -354,7 +354,7 @@
       </xsl:for-each>
       <!-- Bibliographic IDREFs target one typed entry in the same document. -->
       <xsl:for-each select="$document//db:biblioref[@linkend]">
-        <xsl:variable name="target" select="string(@linkend)"/>
+        <xsl:variable name="target" select="normalize-space(@linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
           if (empty($matches)) then 'missing-bibliography-target'

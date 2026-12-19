@@ -10,8 +10,13 @@ XSLT so they can be reused by future two-revision and corpus operations.
 
 Anchor identity is local to one XML document. Index DocBook elements
 with `xml:id`; each DocBook `xref` or `link` with `linkend` must resolve to
-exactly one indexed target. Non-DocBook elements do not establish anchors or
-links. Simple XLink references on DocBook elements may also point to a
+exactly one indexed target. Explicit single-ID DocBook attributes are
+read with collapsed XML whitespace, as their IDREF datatype specifies.
+SaxonC is not running schema validation here, so the stylesheet
+normalizes lookup keys, including the reverse index-range key. A
+space inside an ID does not make it a list of IDs. Whitespace-only edits
+around a broken ID preserve its finding identity. Non-DocBook elements
+do not establish anchors or links. Simple XLink references on DocBook elements may also point to a
 bare fragment, such as `xlink:href="#setup"`. The fragment must be a
 nonempty XML NCName with no whitespace. If both attributes appear,
 existing `linkend` handling takes precedence; the XLink isn't counted
