@@ -12,8 +12,12 @@ among explicitly listed files. A link never triggers a file read or network
 request. Compare a baseline and a current manual to fail only for findings
 introduced by the revision. Gutter does not validate the full DocBook grammar.
 
-Install from a checkout with Python 3.10 or later, on a platform with a
-compatible SaxonC wheel:
+The initial release is verified on Linux x86-64 with CPython 3.12.
+Installing on other platforms requires a compatible SaxonC wheel and is
+not part of this release's verification. For the repeatable offline check
+and hosted test matrix, see [Runner checks](docs/design.md#runner-checks).
+
+Install from a checkout:
 
 ```sh
 python3 -m venv .venv
