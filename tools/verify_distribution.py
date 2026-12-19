@@ -26,6 +26,32 @@ def run(args, cwd, env, *, check=True):
     )
 
 
+def unpack_release_tests(sdist, destination):
+    """Use the fixtures and release example the source archive actually ships."""
+    archive_root = sdist.name.removesuffix(".tar.gz")
+    required = {
+        "examples/revision-gate/run.sh",
+        "examples/revision-gate/make_manual.py",
+        "tests/test_revision_gate.py",
+    }
+    required.update(
+        path.relative_to(ROOT).as_posix()
+        for path in FIXTURES.rglob("*")
+        if path.is_file() and path.suffix in {".json", ".xml"}
+    )
+    with open_tar(sdist, "r:gz") as archive:
+        names = {member.name for member in archive.getmembers() if member.isfile()}
+        missing = sorted(path for path in required if f"{archive_root}/{path}" not in names)
+        if missing:
+            raise AssertionError(f"source archive is missing release test files: {', '.join(missing)}")
+        archive.extractall(destination, filter="data")
+    extracted = destination / archive_root
+    for path in sorted(required):
+        if (extracted / path).read_bytes() != (ROOT / path).read_bytes():
+            raise AssertionError(f"source archive contains the wrong release test file: {path}")
+    return extracted
+
+
 def verify(wheelhouse):
     env = {
         key: value for key, value in os.environ.items()
@@ -54,11 +80,7 @@ def verify(wheelhouse):
             source, env,
         )
         sdist, = distributions.glob("*.tar.gz")
-        with open_tar(sdist, "r:gz") as archive:
-            members = {entry.name.split("/", 1)[-1] for entry in archive.getmembers()}
-        if not {"examples/revision-gate/run.sh", "examples/revision-gate/make_manual.py",
-                "tests/test_revision_gate.py"}.issubset(members):
-            raise AssertionError("the sdist is missing the revision-gate example or its test")
+        packaged = unpack_release_tests(sdist, work / "unpacked")
         run(
             [sys.executable, "-m", "pip", "wheel", "--no-index", "--no-build-isolation",
              "--no-deps", "--wheel-dir", distributions, sdist],
@@ -81,7 +103,7 @@ def verify(wheelhouse):
             [python, "-m", "pip", "install", "--no-index", "--find-links", wheelhouse, wheel],
             work, env,
         )
-        shutil.copytree(FIXTURES, work / "fixtures")
+        shutil.copytree(packaged / "tests" / "fixtures", work / "fixtures")
         bibliography = work / "fixtures" / "bibliography-links.xml"
         bibliography.with_name("bibliography-renamed.xml").write_text(
             bibliography.read_text(encoding="utf-8").replace(
@@ -187,12 +209,12 @@ def verify(wheelhouse):
         extra = ""
         if os.name == "posix" and shutil.which("bash", path=env.get("PATH")):
             gate_test = run(
-                [python, "-I", source / "tests" / "test_revision_gate.py", "-v"], work,
+                [python, "-I", packaged / "tests" / "test_revision_gate.py", "-v"], work,
                 dict(env, GUTTER_TEST_BIN=str(command)),
             )
             sys.stdout.buffer.write(gate_test.stderr)
             extra = " and release gate"
-        print(f"{sdist.name} → {wheel.name}: offline install; {len(cases)} CLI parity checks{extra} passed")
+        print(f"{sdist.name} → {wheel.name}: offline install; {len(cases)} CLI parity checks{extra} passed using source archive fixtures")
 
 
 def main():
