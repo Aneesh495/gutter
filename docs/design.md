@@ -225,9 +225,14 @@ python tools/verify_distribution.py --wheelhouse wheelhouse
 
 ## Runner checks
 
-`Verify Gutter` is configured for CPython 3.12 on Linux x86-64 and on
-both Apple silicon and Intel macOS. Each job downloads only wheels pinned by
-SHA-256 in `tools/ci-lock.txt`.
+The initial release target is Linux x86-64 with CPython 3.12. The
+`Verify Gutter` GitHub Actions workflow is configured for that target and
+for hosted Apple silicon and Intel macOS compatibility checks. A runner
+listed in the matrix is not a support claim. Report native compatibility
+only after the corresponding job passes at the release revision. Release
+verification does not require a maintainer's personal computer.
+
+Each job downloads only wheels pinned by SHA-256 in `tools/ci-lock.txt`.
 They then run the same local command, which installs from that directory,
 runs the regression suite, and builds and smoke-tests the distribution
 without a package index. No repository credentials or publishing steps
@@ -245,5 +250,5 @@ If the default `python` is not CPython 3.12, use that same version for the
 download step and run `PYTHON=python3.12 bash tools/verify_ci.sh wheelhouse`.
 `PYTHON` is a single executable name or path, not a string of shell options.
 The lock is specific to the runner architectures and Python 3.12.
-For other supported Python/platform combinations, use the ordinary
+For another Python/platform combination being evaluated, use the ordinary
 checkout or install instructions rather than this lock.
