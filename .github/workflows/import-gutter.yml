@@ -1,0 +1,42 @@
+name: Import verified Gutter history
+
+on:
+  push:
+    branches: [source-import]
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: github.repository == 'Aneesh495/gutter' && github.ref == 'refs/heads/source-import'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - name: Verify and publish the exact initial source branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=5d291f5d4c755c8b2a1ee168ec61efcd044dba1f
+          branch=refs/heads/gutter-source
+          bundle="$RUNNER_TEMP/gutter-source.bundle"
+          cat bootstrap-source/source.[0-9][0-9] | base64 --decode > "$bundle"
+          printf '%s  %s\n' ed00f63de153b9325da59306a9708219633cbb0ae008b71f8cfd67cd1ac094fb "$bundle" | sha256sum -c
+          git bundle verify "$bundle"
+          test "$(git bundle list-heads "$bundle")" = "$expected refs/heads/cloud-first"
+          git fetch --no-tags "$bundle" refs/heads/cloud-first:refs/heads/verified-gutter-import
+          test "$(git rev-parse verified-gutter-import)" = "$expected"
+          test "$(git rev-parse 'verified-gutter-import^{tree}')" = f378189164bbbeb639d5807a73678824eadc7011
+          test "$(git rev-list --count verified-gutter-import)" = 49
+          git fsck --full --strict
+          status=0
+          existing=$(git ls-remote --exit-code --heads origin "$branch") || status=$?
+          if [[ "$status" == 0 ]]; then
+            test "$existing" = "$(printf '%s\t%s' "$expected" "$branch")"
+          else
+            test "$status" == 2
+            git push origin "refs/heads/verified-gutter-import:$branch"
+          fi
+          test "$(git ls-remote --exit-code --heads origin "$branch")" = "$(printf '%s\t%s' "$expected" "$branch")"
+          printf 'Imported 49 source commits at `%s`.\n' "$expected" >> "$GITHUB_STEP_SUMMARY"
