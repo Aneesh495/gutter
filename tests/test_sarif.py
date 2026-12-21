@@ -390,6 +390,19 @@ class SingleDocumentSarif(unittest.TestCase):
         }}])
         self.assertNotIn(str(self.root), result.stdout)
 
+    def test_single_document_keeps_relative_uri_through_a_worktree_alias(self):
+        self.document("chapters/guide.xml", '<xref linkend="missing"/>')
+        aliases = tempfile.TemporaryDirectory(prefix="gutter path alias ")
+        self.addCleanup(aliases.cleanup)
+        alias = Path(aliases.name) / "worktree"
+        alias.symlink_to(self.root, target_is_directory=True)
+        result = self.cli("--sarif", alias / "chapters" / "guide.xml")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        finding, = json.loads(result.stdout)["runs"][0]["results"]
+        self.assertEqual(finding["locations"][0]["physicalLocation"]["artifactLocation"],
+                         {"uri": "chapters/guide.xml"})
+        self.assertNotIn(str(self.root), result.stdout)
+
     def test_comparison_sidecar_preserves_native_output_and_revision_locations(self):
         old = self.document("old/earlier.xml",
                             '\n<anchor xml:id="dup"/><anchor xml:id="dup"/>\n<xref linkend="fixed"/>')

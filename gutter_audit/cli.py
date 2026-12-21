@@ -368,8 +368,17 @@ def remove_sarif_state(result):
 def portable_source_name(path):
     """Report a CI-relative path without revealing external absolute paths."""
     normalized = Path(os.path.abspath(path))
-    if normalized.is_relative_to(Path.cwd()):
-        return normalized.relative_to(Path.cwd()).as_posix()
+    cwd = Path.cwd()
+    if normalized.is_relative_to(cwd):
+        return normalized.relative_to(cwd).as_posix()
+    # Some platforms expose the working directory under a second filesystem
+    # name (for example /var and /private/var on macOS).
+    try:
+        resolved, resolved_cwd = normalized.resolve(), cwd.resolve()
+    except (OSError, RuntimeError):
+        return normalized.name
+    if resolved.is_relative_to(resolved_cwd):
+        return resolved.relative_to(resolved_cwd).as_posix()
     return normalized.name
 
 
