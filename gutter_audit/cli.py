@@ -24,9 +24,21 @@ MAX_DOCUMENT_NAME_LENGTH = 1024
 SUMMARY_LIMIT = 8
 
 
+def read_regular_file(path, limit):
+    # Nonblocking open avoids hanging on a FIFO, then validate the same
+    # descriptor that will be read. Regular files ignore O_NONBLOCK.
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("input must be a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as file:
+            return file.read(limit + 1)
+    finally:
+        os.close(fd)
+
+
 def read_docbook(path, limit=MAX_BYTES, *, corpus=False):
-    with path.open("rb") as file:
-        data = file.read(limit + 1)
+    data = read_regular_file(path, limit)
     if len(data) > limit:
         if corpus:
             raise ValueError("combined document input exceeds 32 MiB")
@@ -98,8 +110,7 @@ def canonical_relative_path(name):
 def document_paths(manifest):
     if not manifest.is_file():
         raise ValueError("manifest must be a regular file")
-    with manifest.open("rb") as file:
-        data = file.read(MAX_MANIFEST_BYTES + 1)
+    data = read_regular_file(manifest, MAX_MANIFEST_BYTES)
     if len(data) > MAX_MANIFEST_BYTES:
         raise ValueError("manifest exceeds 64 KiB")
     try:

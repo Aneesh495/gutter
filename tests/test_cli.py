@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -20,6 +21,34 @@ class Audit(unittest.TestCase):
             [sys.executable, str(ROOT / "gutter.py"), str(path)],
             check=False, capture_output=True, text=True, timeout=10,
         )
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires POSIX FIFO")
+    def test_fifo_input_is_rejected_without_waiting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pipe.xml"
+            os.mkfifo(path)
+            for args, role in (
+                ([str(path)], "current input"),
+                (["--baseline", str(path), str(ROOT / "tests/fixtures/manual.xml")], "baseline input"),
+                (["--corpus", str(path)], "manifest"),
+            ):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [sys.executable, str(ROOT / "gutter.py"), *args],
+                        capture_output=True, text=True, timeout=3,
+                    )
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("regular file", result.stderr)
+                    self.assertIn(role, result.stderr)
+
+    def test_directory_input_has_clear_diagnostic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self.run_path(Path(tmp))
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("regular file", result.stderr)
+
 
     def test_example(self):
         result = self.run_path(ROOT / "tests/fixtures/manual.xml")
