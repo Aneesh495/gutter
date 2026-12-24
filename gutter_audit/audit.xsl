@@ -77,6 +77,17 @@
     </xsl:if>
   </xsl:function>
 
+  <!-- Shared typed-IDREF semantics: cardinality takes precedence over target kind. -->
+  <xsl:function name="g:typed-idref-code" as="xs:string?">
+    <xsl:param name="matches" as="element()*"/>
+    <xsl:param name="expected" as="xs:QName+"/>
+    <xsl:param name="stem" as="xs:string"/>
+    <xsl:sequence select="if (empty($matches)) then concat('missing-', $stem)
+      else if (count($matches) gt 1) then concat('ambiguous-', $stem)
+      else if (not(node-name($matches[1]) = $expected)) then concat('wrong-', $stem, '-kind')
+      else ()"/>
+  </xsl:function>
+
   <xsl:function name="g:callout-findings" as="map(*)*">
     <xsl:param name="callout" as="element(db:callout)"/>
     <xsl:param name="document" as="document-node()"/>
@@ -93,11 +104,7 @@
           </xsl:when>
           <xsl:otherwise>
             <xsl:variable name="marks" select="key('anchors', $target, $document)"/>
-            <xsl:sequence select="if (empty($marks)) then 'missing-callout-area'
-              else if (count($marks) gt 1) then 'ambiguous-callout-area'
-              else if (not($marks[self::db:co or self::db:area or self::db:areaset]))
-                then 'wrong-callout-area-kind'
-              else ()"/>
+            <xsl:sequence select="g:typed-idref-code($marks, (xs:QName('db:co'), xs:QName('db:area'), xs:QName('db:areaset')), 'callout-area')"/>
           </xsl:otherwise>
         </xsl:choose>
       </xsl:variable>
@@ -288,10 +295,7 @@
         <xsl:variable name="target" select="normalize-space(@linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
-          if (empty($matches)) then 'missing-callout-marker'
-          else if (count($matches) gt 1) then 'ambiguous-callout-marker'
-          else if (not($matches[self::db:co])) then 'wrong-callout-marker-kind'
-          else ()"/>
+          g:typed-idref-code($matches, xs:QName('db:co'), 'callout-marker')"/>
         <xsl:if test="exists($code)">
           <xsl:sequence select="g:locate(map {
             'code': $code, 'target': $target,
@@ -304,10 +308,7 @@
         <xsl:variable name="target" select="normalize-space(@linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
-          if (empty($matches)) then 'missing-footnote'
-          else if (count($matches) gt 1) then 'ambiguous-footnote'
-          else if (not($matches[self::db:footnote])) then 'wrong-footnote-kind'
-          else ()"/>
+          g:typed-idref-code($matches, xs:QName('db:footnote'), 'footnote')"/>
         <xsl:if test="exists($code)">
           <xsl:sequence select="g:locate(map {
             'code': $code, 'target': $target,
@@ -325,10 +326,7 @@
           then @otherterm else @linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
-          if (empty($matches)) then 'missing-glossary-target'
-          else if (count($matches) gt 1) then 'ambiguous-glossary-target'
-          else if (not($matches[self::db:glossentry])) then 'wrong-glossary-target-kind'
-          else ()"/>
+          g:typed-idref-code($matches, xs:QName('db:glossentry'), 'glossary-target')"/>
         <xsl:if test="exists($code)">
           <xsl:sequence select="g:locate(map {
             'code': $code, 'target': $target,
@@ -341,10 +339,7 @@
         <xsl:variable name="target" select="normalize-space(@linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
-          if (empty($matches)) then 'missing-synopsis-fragment'
-          else if (count($matches) gt 1) then 'ambiguous-synopsis-fragment'
-          else if (not($matches[self::db:synopfragment])) then 'wrong-synopsis-fragment-kind'
-          else ()"/>
+          g:typed-idref-code($matches, xs:QName('db:synopfragment'), 'synopsis-fragment')"/>
         <xsl:if test="exists($code)">
           <xsl:sequence select="g:locate(map {
             'code': $code, 'target': $target,
@@ -357,10 +352,7 @@
         <xsl:variable name="target" select="normalize-space(@linkend)"/>
         <xsl:variable name="matches" select="key('anchors', $target, $document)"/>
         <xsl:variable name="code" as="xs:string?" select="
-          if (empty($matches)) then 'missing-bibliography-target'
-          else if (count($matches) gt 1) then 'ambiguous-bibliography-target'
-          else if (not($matches[self::db:biblioentry or self::db:bibliomixed])) then 'wrong-bibliography-target-kind'
-          else ()"/>
+          g:typed-idref-code($matches, (xs:QName('db:biblioentry'), xs:QName('db:bibliomixed')), 'bibliography-target')"/>
         <xsl:if test="exists($code)">
           <xsl:sequence select="g:locate(map {
             'code': $code, 'target': $target,
