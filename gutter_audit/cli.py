@@ -3,6 +3,7 @@ import argparse
 from bisect import bisect_left
 from collections import Counter
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 import stat
@@ -18,6 +19,7 @@ STYLESHEET = Path(__file__).resolve().with_name("audit.xsl")
 ROOTS = {"http://docbook.org/ns/docbook " + name for name in ("book", "article")}
 MAX_BYTES = 32 * 1024 * 1024
 MAX_MANIFEST_BYTES = 64 * 1024
+MAX_GRAPH_RECEIPT_BYTES = 128 * 1024 * 1024
 MAX_DOCUMENTS = 32
 MAX_DOCUMENT_NAMES = 128
 MAX_DOCUMENT_NAME_LENGTH = 1024
@@ -215,6 +217,41 @@ def dependency_graph(documents, baseline=None):
         return executable.call_template_returning_string("dependency-graph")
 
 
+def canonical_json(value):
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True,
+                       separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
+
+
+def graph_input_identity(revision):
+    if revision is None:
+        return None
+    documents, names = revision
+    # Hash the exact validated text passed to Saxon (the input reader removes
+    # an optional UTF-8 BOM). Do not reopen manifest paths or hash unrelated files.
+    return {
+        "documents": [
+            {"path": path, "utf8-sha256": sha256(xml.encode("utf-8")).hexdigest()}
+            for path, xml in sorted(documents)
+        ],
+        "document-names": names,
+    }
+
+
+def graph_receipt(current, baseline, rendered):
+    envelope = {
+        "format": 1,
+        "kind": "gutter-graph-receipt",
+        "stylesheet-sha256": sha256(STYLESHEET.read_bytes()).hexdigest(),
+        "current": graph_input_identity(current),
+        "baseline": graph_input_identity(baseline),
+        "report": json.loads(rendered),
+    }
+    receipt = canonical_json(envelope)
+    if len(receipt) > MAX_GRAPH_RECEIPT_BYTES:
+        raise ValueError("graph receipt exceeds 128 MiB")
+    return receipt
+
+
 def compare_corpora(current, baseline, locations, *, baseline_state=False):
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, locations)
@@ -409,6 +446,11 @@ def main():
     mode.add_argument("--baseline", type=Path, help="only fail for findings introduced since this manual")
     mode.add_argument("--corpus", action="store_true", help="audit the documents listed in a JSON manifest")
     parser.add_argument("--graph", action="store_true", help="emit native corpus navigation and dependency graph")
+    graph_receipts = parser.add_mutually_exclusive_group()
+    graph_receipts.add_argument("--graph-receipt", action="store_true",
+                                help="emit a canonical graph receipt bound to inputs and stylesheet")
+    graph_receipts.add_argument("--verify-graph-receipt", type=Path,
+                                help="recompute and verify exact receipt bytes from explicitly supplied manifests")
     parser.add_argument("--baseline-corpus", type=Path, help="compare with an older manifest (requires --corpus)")
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
     parser.add_argument("--source-lines", action="store_true",
@@ -449,6 +491,8 @@ def main():
             parser.error("--sarif-path must be a canonical relative file path")
     source_lines = args.source_lines or wants_sarif
     locations = args.locations or source_lines
+    if (args.graph_receipt or args.verify_graph_receipt is not None) and not args.graph:
+        parser.error("graph receipt options require --graph")
     if args.graph:
         if not args.corpus or args.locations or args.source_lines or wants_sarif or args.summary:
             parser.error("--graph requires a corpus and cannot combine with audit output options")
@@ -456,7 +500,23 @@ def main():
             current = read_corpus_revision(args.input, "current")
             baseline = (read_corpus_revision(args.baseline_corpus, "baseline")
                         if args.baseline_corpus is not None else None)
-            print(dependency_graph(current, baseline))
+            rendered = dependency_graph(current, baseline)
+            if args.graph_receipt or args.verify_graph_receipt is not None:
+                receipt = graph_receipt(current, baseline, rendered)
+                if args.verify_graph_receipt is not None:
+                    supplied = read_regular_file(args.verify_graph_receipt, MAX_GRAPH_RECEIPT_BYTES)
+                    if len(supplied) > MAX_GRAPH_RECEIPT_BYTES:
+                        raise ValueError("graph receipt exceeds 128 MiB")
+                    if supplied != receipt:
+                        raise ValueError("graph receipt does not match current inputs, stylesheet and report")
+                    sys.stdout.buffer.write(canonical_json({
+                        "kind": "graph-replay", "verified": True,
+                        "receipt-sha256": sha256(receipt).hexdigest(),
+                    }))
+                else:
+                    sys.stdout.buffer.write(receipt)
+            else:
+                print(rendered)
             return 0
         except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
             print(f"gutter: {error}", file=sys.stderr)

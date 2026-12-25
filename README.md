@@ -440,3 +440,17 @@ to a boolean. Element relocation alone does not change reference identity.
 Both sides retain their own locations and multiplicities. The review plan is
 a structural dependency scope, not an assertion that all callers are broken
 or that unrelated prose edits have been analyzed.
+
+For reproducible offline evidence, append `--graph-receipt` to a graph
+snapshot or comparison and redirect stdout to a receipt file. It binds the
+validated UTF-8 input text (after optional BOM removal), canonical logical
+manifest path/name assignments, exact XSLT bytes, and complete native report.
+The same command with `--verify-graph-receipt receipt.json` recomputes and
+compares exact canonical bytes, returning 0 only on equality. Replay accepts
+only the caller's explicitly supplied manifests; it never follows paths from
+the receipt or opens link destinations. Formatting or prose changes can
+invalidate the receipt even when structural graph output is unchanged.
+Canonical manifests can be reordered without invalidation. Receipts are
+bounded at 128 MiB and are integrity checks, not signatures or proof of
+authorship. The relocated console command is tested against a checkout
+receipt and a deliberately modified receipt.
