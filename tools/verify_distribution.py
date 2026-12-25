@@ -216,6 +216,23 @@ def verify(wheelhouse):
                 raise AssertionError(
                     f"CLI parity failed for {args}: checkout={checkout!r}, installed={installed!r}"
                 )
+        # Verify an exact checkout-produced receipt with the actual relocated
+        # console entry point, including the source archive's baseline fixture.
+        graph_options = ("--graph", "--corpus", "--baseline-corpus",
+                         "fixtures/corpus-baseline/manifest.json", "fixtures/corpus/manifest.json")
+        source_receipt = run([python, ROOT / "gutter.py", *graph_options, "--graph-receipt"], work, env)
+        installed_receipt = run([command, *graph_options, "--graph-receipt"], work, env)
+        if source_receipt.stdout != installed_receipt.stdout:
+            raise AssertionError("installed graph receipt differs from checkout")
+        receipt_path = work / "graph-receipt.json"
+        receipt_path.write_bytes(source_receipt.stdout)
+        verified = run([command, *graph_options, "--verify-graph-receipt", receipt_path], work, env)
+        if b'"verified":true' not in verified.stdout:
+            raise AssertionError("relocated graph replay did not confirm verification")
+        receipt_path.write_bytes(source_receipt.stdout + b" ")
+        rejected = run([command, *graph_options, "--verify-graph-receipt", receipt_path], work, env, check=False)
+        if rejected.returncode != 2 or rejected.stdout:
+            raise AssertionError("relocated graph replay accepted tampered bytes")
         extra = ""
         if os.name == "posix" and shutil.which("bash", path=env.get("PATH")):
             gate_test = run(
@@ -224,7 +241,7 @@ def verify(wheelhouse):
             )
             sys.stdout.buffer.write(gate_test.stderr)
             extra = " and release gate"
-        print(f"{sdist.name} → {wheel.name}: offline install; {len(cases)} CLI parity checks{extra} passed using source archive fixtures")
+        print(f"{sdist.name} → {wheel.name}: offline install; {len(cases)} CLI parity checks{extra} passed using source archive fixtures; graph receipt replay verified")
 
 
 def main():
