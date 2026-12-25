@@ -428,3 +428,15 @@ not combine with audit-only output switches.
 
 XSLT owns shared reference resolution, inventory, adjacency and paths;
 the Python CLI only loads validated documents and transports the JSON.
+
+With `--baseline-corpus old/manifest.json`, graph mode returns a revision
+comparison rather than a snapshot. It reports added, removed or type/count
+changed anchor declarations; navigation occurrence-count and resolution
+changes; gained/lost resolved dependencies; and a review plan for changed
+documents with baseline and current transitive witnesses. An unchanged
+link whose target disappears produces a removed resolved occurrence and an
+added missing-target occurrence. Repeated references are counted, not reduced
+to a boolean. Element relocation alone does not change reference identity.
+Both sides retain their own locations and multiplicities. The review plan is
+a structural dependency scope, not an assertion that all callers are broken
+or that unrelated prose edits have been analyzed.

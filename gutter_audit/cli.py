@@ -205,10 +205,13 @@ def audit_corpus(documents, locations):
     return json.dumps(result, ensure_ascii=False, indent=2), result
 
 
-def dependency_graph(documents):
+def dependency_graph(documents, baseline=None):
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, False)
         bind_corpus(processor, executable, documents)
+        if baseline is not None:
+            bind_corpus(processor, executable, baseline, prefix="baseline-")
+            return executable.call_template_returning_string("compare-dependency-graphs")
         return executable.call_template_returning_string("dependency-graph")
 
 
@@ -447,10 +450,13 @@ def main():
     source_lines = args.source_lines or wants_sarif
     locations = args.locations or source_lines
     if args.graph:
-        if not args.corpus or args.baseline_corpus or args.locations or args.source_lines or wants_sarif or args.summary:
-            parser.error("--graph requires a standalone corpus and cannot combine with audit output options")
+        if not args.corpus or args.locations or args.source_lines or wants_sarif or args.summary:
+            parser.error("--graph requires a corpus and cannot combine with audit output options")
         try:
-            print(dependency_graph(read_corpus(args.input)))
+            current = read_corpus_revision(args.input, "current")
+            baseline = (read_corpus_revision(args.baseline_corpus, "baseline")
+                        if args.baseline_corpus is not None else None)
+            print(dependency_graph(current, baseline))
             return 0
         except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
             print(f"gutter: {error}", file=sys.stderr)
