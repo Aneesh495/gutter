@@ -1,6 +1,7 @@
 <xsl:stylesheet version="3.0"
   xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
   xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  xmlns:array="http://www.w3.org/2005/xpath-functions/array"
   xmlns:map="http://www.w3.org/2005/xpath-functions/map"
   xmlns:g="urn:gutter:audit"
   xmlns:db="http://docbook.org/ns/docbook"
@@ -205,12 +206,11 @@
     </xsl:for-each>
   </xsl:function>
 
-  <xsl:function name="g:audit" as="map(*)">
+  <!-- Shared navigation inventory: audit and graph use exactly one resolver. -->
+  <xsl:function name="g:links" as="map(*)*">
     <xsl:param name="document" as="document-node()"/>
-    <xsl:param name="corpus" as="map(xs:string, document-node())"/>
     <xsl:param name="source-path" as="xs:string?"/>
     <xsl:param name="names" as="map(xs:string, xs:string)"/>
-    <xsl:variable name="anchors" select="$document//db:*[@xml:id]"/>
     <xsl:variable name="named-mode" select="map:size($names) gt 0"/>
     <xsl:variable name="named-links" select="if ($named-mode)
       then $document//db:olink[@targetdoc and @targetptr]
@@ -244,6 +244,35 @@
         </xsl:choose>
       </xsl:for-each>
     </xsl:variable>
+    <xsl:sequence select="$links"/>
+  </xsl:function>
+
+  <xsl:function name="g:resolution" as="map(*)">
+    <xsl:param name="link" as="map(*)"/>
+    <xsl:param name="document" as="document-node()"/>
+    <xsl:param name="corpus" as="map(xs:string, document-node())"/>
+    <xsl:variable name="path" select="$link?target-path"/>
+    <xsl:variable name="name" select="$link?target-document"/>
+    <xsl:variable name="target-document" select="if (exists($path)) then $corpus($path)
+      else if (exists($name)) then () else $document"/>
+    <xsl:variable name="matches" select="if (exists($target-document))
+      then count(key('anchors', $link?target, $target-document)) else 0"/>
+    <xsl:sequence select="map {
+      'matches': $matches,
+      'state': if (exists($name) and empty($path)) then 'unmapped-document-name'
+        else if (empty($target-document)) then 'unlisted-document'
+        else if ($matches eq 0) then 'missing-target'
+        else if ($matches gt 1) then 'ambiguous-target' else 'resolved'
+    }"/>
+  </xsl:function>
+
+  <xsl:function name="g:audit" as="map(*)">
+    <xsl:param name="document" as="document-node()"/>
+    <xsl:param name="corpus" as="map(xs:string, document-node())"/>
+    <xsl:param name="source-path" as="xs:string?"/>
+    <xsl:param name="names" as="map(xs:string, xs:string)"/>
+    <xsl:variable name="anchors" select="$document//db:*[@xml:id]"/>
+    <xsl:variable name="links" select="g:links($document, $source-path, $names)"/>
     <xsl:variable name="findings" as="map(*)*">
       <xsl:for-each-group select="$anchors" group-by="string(@xml:id)">
         <xsl:sort select="current-grouping-key()" collation="http://www.w3.org/2005/xpath-functions/collation/codepoint"/>
@@ -259,15 +288,10 @@
         <xsl:variable name="target" select="?target"/>
         <xsl:variable name="path" select="?target-path"/>
         <xsl:variable name="name" select="?target-document"/>
-        <xsl:variable name="target-document" select="if (exists($path)) then $corpus($path)
-          else if (exists($name)) then () else $document"/>
-        <xsl:variable name="matches" select="if (exists($target-document))
-          then count(key('anchors', $target, $target-document)) else 0"/>
-        <xsl:if test="$matches ne 1">
+        <xsl:variable name="resolution" select="g:resolution(., $document, $corpus)"/>
+        <xsl:if test="$resolution?state ne 'resolved'">
           <xsl:variable name="finding" select="map {
-            'code': if (exists($name) and empty($path)) then 'unmapped-document-name'
-                    else if (empty($target-document)) then 'unlisted-document'
-                    else if ($matches eq 0) then 'missing-target' else 'ambiguous-target',
+            'code': $resolution?state,
             'target': $target, 'source': $node/ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)
           }"/>
           <xsl:variable name="with-path" select="if (exists($path))
@@ -433,6 +457,124 @@
       'resolved': array { g:mark($old, g:counts($new))[not(?matched)]?finding }
     }"/>
   </xsl:function>
+
+  <!-- All graph vertices are manifest paths. Unresolved links are evidence,
+       never traversable edges. The existing input bound limits graph to 32 nodes. -->
+  <xsl:function name="g:inventory" as="map(*)*">
+    <xsl:param name="documents" as="map(xs:string, document-node())"/>
+    <xsl:param name="names" as="map(xs:string, xs:string)"/>
+    <xsl:for-each select="sort(map:keys($documents))">
+      <xsl:variable name="source" select="."/>
+      <xsl:variable name="document" select="$documents($source)"/>
+      <xsl:for-each select="g:links($document, $source, $names)">
+        <xsl:variable name="link" select="."/>
+        <xsl:variable name="resolution" select="g:resolution($link, $document, $documents)"/>
+        <xsl:sequence select="map {
+          'source-path': $source,
+          'source-anchor': ($link?node/ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.), '')[1],
+          'location': path($link?node),
+          'target-path': if (exists($link?target-document)) then $link?target-path
+            else ($link?target-path, $source)[1],
+          'target-document': $link?target-document,
+          'target': $link?target, 'state': $resolution?state, 'matches': $resolution?matches
+        }"/>
+      </xsl:for-each>
+    </xsl:for-each>
+  </xsl:function>
+
+  <xsl:function name="g:adjacency" as="map(xs:string, xs:string*)">
+    <xsl:param name="vertices" as="xs:string*"/>
+    <xsl:param name="references" as="map(*)*"/>
+    <xsl:param name="reverse" as="xs:boolean"/>
+    <xsl:map>
+      <xsl:for-each select="$vertices">
+        <xsl:variable name="vertex" select="."/>
+        <xsl:variable name="edges" select="$references[?state eq 'resolved' and ?source-path ne ?target-path]"/>
+        <xsl:map-entry key="$vertex" select="sort(distinct-values(
+          if ($reverse) then $edges[?target-path eq $vertex]?source-path
+          else $edges[?source-path eq $vertex]?target-path
+        ))"/>
+      </xsl:for-each>
+    </xsl:map>
+  </xsl:function>
+
+  <!-- Breadth-first discovery with one canonical shortest path per vertex.
+       Each frontier in discovery order is expanded in lexical neighbor order. -->
+  <xsl:function name="g:bfs" as="map(xs:string, array(xs:string))">
+    <xsl:param name="adjacency" as="map(xs:string, xs:string*)"/>
+    <xsl:param name="frontier" as="xs:string*"/>
+    <xsl:param name="seen" as="map(xs:string, array(xs:string))"/>
+    <xsl:choose>
+      <xsl:when test="empty($frontier)">
+        <xsl:sequence select="$seen"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:variable name="next" as="map(*)" select="fold-left(
+          $adjacency($frontier[1])[not(map:contains($seen, .))],
+          map {'paths': $seen, 'queue': tail($frontier)},
+          function($state, $v) {
+            map {'paths': map:put($state?paths, $v, array { $seen($frontier[1])?*, $v }),
+                 'queue': ($state?queue, $v)}
+          })"/>
+        <xsl:sequence select="g:bfs($adjacency, $next?queue, $next?paths)"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:function>
+
+  <xsl:function name="g:paths" as="map(xs:string, array(xs:string))">
+    <xsl:param name="adjacency" as="map(xs:string, xs:string*)"/>
+    <xsl:param name="start" as="xs:string"/>
+    <xsl:sequence select="g:bfs($adjacency, $start, map { $start : [$start] })"/>
+  </xsl:function>
+
+  <xsl:function name="g:graph" as="map(*)">
+    <xsl:param name="documents" as="map(xs:string, document-node())"/>
+    <xsl:param name="names" as="map(xs:string, xs:string)"/>
+    <xsl:variable name="vertices" select="sort(map:keys($documents))"/>
+    <xsl:variable name="references" select="g:inventory($documents, $names)"/>
+    <xsl:variable name="forward" select="g:adjacency($vertices, $references, false())"/>
+    <xsl:variable name="reverse" select="g:adjacency($vertices, $references, true())"/>
+    <xsl:variable name="reach" as="map(*)" select="map:merge(
+      $vertices ! map:entry(., g:paths($forward, .)))"/>
+    <xsl:variable name="impact" as="map(*)" select="map:merge(
+      $vertices ! map:entry(., g:paths($reverse, .)))"/>
+    <xsl:variable name="nodes" as="map(*)*">
+      <xsl:for-each select="$vertices">
+        <xsl:variable name="v" select="."/>
+        <xsl:sequence select="map {
+          'path': $v,
+          'anchors': count($documents($v)//db:*[@xml:id]),
+          'dependencies': array { $forward($v) },
+          'dependents': array { $reverse($v) },
+          'transitive-dependencies': array { sort(map:keys($reach($v))[. ne $v]) },
+          'impact': array {
+            for $dependent in sort(map:keys($impact($v))[. ne $v])
+            return map {'path': $dependent, 'distance': array:size($impact($v)($dependent)) - 1,
+              'witness': array { reverse($impact($v)($dependent)?*) }}
+          }
+        }"/>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:variable name="cycles" as="array(xs:string)*">
+      <xsl:for-each select="$vertices">
+        <xsl:variable name="v" select="."/>
+        <xsl:variable name="members" select="sort(map:keys($reach($v))[map:contains($reach(.), $v)])"/>
+        <xsl:if test="count($members) gt 1 and $members[1] eq $v">
+          <xsl:sequence select="array { $members }"/>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="map {
+      'format': 1, 'kind': 'document-dependency-graph',
+      'documents': array {$nodes},
+      'cyclic-components': array {$cycles},
+      'references': array {$references}
+    }"/>
+  </xsl:function>
+
+  <xsl:template name="dependency-graph">
+    <xsl:sequence select="g:graph($corpus, $document-names)"/>
+  </xsl:template>
 
   <xsl:template name="compare-corpora">
     <!-- Path identity is explicit, not inferred from matching filenames or anchors. -->

@@ -205,6 +205,13 @@ def audit_corpus(documents, locations):
     return json.dumps(result, ensure_ascii=False, indent=2), result
 
 
+def dependency_graph(documents):
+    with PySaxonProcessor(license=False) as processor:
+        executable = compile_audit(processor, False)
+        bind_corpus(processor, executable, documents)
+        return executable.call_template_returning_string("dependency-graph")
+
+
 def compare_corpora(current, baseline, locations, *, baseline_state=False):
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, locations)
@@ -398,6 +405,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--baseline", type=Path, help="only fail for findings introduced since this manual")
     mode.add_argument("--corpus", action="store_true", help="audit the documents listed in a JSON manifest")
+    parser.add_argument("--graph", action="store_true", help="emit native corpus navigation and dependency graph")
     parser.add_argument("--baseline-corpus", type=Path, help="compare with an older manifest (requires --corpus)")
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
     parser.add_argument("--source-lines", action="store_true",
@@ -438,6 +446,15 @@ def main():
             parser.error("--sarif-path must be a canonical relative file path")
     source_lines = args.source_lines or wants_sarif
     locations = args.locations or source_lines
+    if args.graph:
+        if not args.corpus or args.baseline_corpus or args.locations or args.source_lines or wants_sarif or args.summary:
+            parser.error("--graph requires a standalone corpus and cannot combine with audit output options")
+        try:
+            print(dependency_graph(read_corpus(args.input)))
+            return 0
+        except (ValueError, OSError, expat.ExpatError, PySaxonApiError) as error:
+            print(f"gutter: {error}", file=sys.stderr)
+            return 2
     try:
         if args.corpus:
             if args.baseline_corpus is not None:
