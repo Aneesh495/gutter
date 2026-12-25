@@ -148,6 +148,10 @@ def verify(wheelhouse):
         # Neither invocation depends on cwd being a checkout. The console
         # command is exercised with no inherited import path.
         cases = (
+            (("--graph", "--corpus", "fixtures/corpus/manifest.json"), 0),
+            (("--graph", "--corpus", "fixtures/corpus-named/manifest.json"), 0),
+            (("--graph", "--corpus", "--baseline-corpus",
+              "fixtures/corpus-baseline/manifest.json", "fixtures/corpus/manifest.json"), 0),
             (("fixtures/manual.xml",), 0),
             (("--source-lines", "fixtures/shared-callouts.xml"), 0),
             (("--source-lines", "fixtures/shared-callouts-padded.xml"), 0),

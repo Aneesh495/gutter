@@ -572,6 +572,136 @@
     }"/>
   </xsl:function>
 
+  <!-- Compare semantic anchor inventories, not physical element offsets.
+       Reordering markup without changing an identifier or kind is not an anchor change. -->
+  <xsl:function name="g:anchor-inventory" as="map(*)*">
+    <xsl:param name="documents" as="map(xs:string, document-node())"/>
+    <xsl:for-each select="sort(map:keys($documents))">
+      <xsl:variable name="source" select="."/>
+      <xsl:for-each-group select="$documents($source)//db:*[@xml:id]" group-by="string(@xml:id)">
+        <xsl:sort select="current-grouping-key()"/>
+        <xsl:sequence select="map {
+          'path': $source, 'id': current-grouping-key(),
+          'kinds': array {sort(current-group() ! local-name(.))},
+          'locations': array {current-group() ! path(.)}
+        }"/>
+      </xsl:for-each-group>
+    </xsl:for-each>
+  </xsl:function>
+
+  <xsl:function name="g:anchor-key" as="xs:string">
+    <xsl:param name="entry" as="map(*)"/>
+    <xsl:sequence select="serialize([$entry?path, $entry?id], map {'method':'json'})"/>
+  </xsl:function>
+
+  <xsl:function name="g:reference-key" as="xs:string">
+    <xsl:param name="reference" as="map(*)"/>
+    <!-- Identity deliberately ignores XPath, but tracks resolution and cardinality. -->
+    <xsl:sequence select="serialize([$reference?source-path, $reference?source-anchor,
+      $reference?target-path, $reference?target-document, $reference?target,
+      $reference?state, $reference?matches], map {'method':'json'})"/>
+  </xsl:function>
+
+  <xsl:function name="g:reference-groups" as="map(xs:string, map(*))">
+    <xsl:param name="references" as="map(*)*"/>
+    <xsl:map>
+      <xsl:for-each-group select="$references" group-by="g:reference-key(.)">
+        <xsl:variable name="first" select="current-group()[1]"/>
+        <xsl:map-entry key="current-grouping-key()" select="map:merge((
+          map:remove($first, 'location'),
+          map {'count': count(current-group()), 'locations': array {current-group()?location}}
+        ))"/>
+      </xsl:for-each-group>
+    </xsl:map>
+  </xsl:function>
+
+  <xsl:function name="g:graph-delta" as="map(*)">
+    <xsl:param name="old" as="map(xs:string, document-node())"/>
+    <xsl:param name="new" as="map(xs:string, document-node())"/>
+    <xsl:param name="old-names" as="map(xs:string, xs:string)"/>
+    <xsl:param name="new-names" as="map(xs:string, xs:string)"/>
+    <xsl:variable name="previous" select="g:graph($old, $old-names)"/>
+    <xsl:variable name="current" select="g:graph($new, $new-names)"/>
+    <xsl:variable name="old-anchors" select="map:merge(
+      g:anchor-inventory($old) ! map:entry(g:anchor-key(.), .))"/>
+    <xsl:variable name="new-anchors" select="map:merge(
+      g:anchor-inventory($new) ! map:entry(g:anchor-key(.), .))"/>
+    <xsl:variable name="anchors" as="map(*)*">
+      <xsl:for-each select="sort(distinct-values((map:keys($old-anchors), map:keys($new-anchors))))">
+        <xsl:variable name="before" select="$old-anchors(.)"/>
+        <xsl:variable name="after" select="$new-anchors(.)"/>
+        <xsl:if test="not(deep-equal($before?kinds, $after?kinds))">
+          <xsl:sequence select="map {
+            'path': ($before?path, $after?path)[1], 'id': ($before?id, $after?id)[1],
+            'state': if (empty($before)) then 'added' else if (empty($after)) then 'removed' else 'changed',
+            'before': $before, 'after': $after
+          }"/>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:variable name="old-refs" select="g:reference-groups($previous?references?*)"/>
+    <xsl:variable name="new-refs" select="g:reference-groups($current?references?*)"/>
+    <xsl:variable name="references" as="map(*)*">
+      <xsl:for-each select="sort(distinct-values((map:keys($old-refs), map:keys($new-refs))))">
+        <xsl:variable name="before" select="$old-refs(.)"/>
+        <xsl:variable name="after" select="$new-refs(.)"/>
+        <xsl:variable name="delta" select="($after?count, 0)[1] - ($before?count, 0)[1]"/>
+        <xsl:if test="$delta ne 0">
+          <xsl:sequence select="map {
+            'source-path': ($before?source-path, $after?source-path)[1],
+            'count-delta': $delta, 'before': $before, 'after': $after
+          }"/>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:variable name="vertices" select="sort(distinct-values((map:keys($old), map:keys($new))))"/>
+    <xsl:variable name="previous-nodes" select="map:merge($previous?documents?* ! map:entry(?path, .))"/>
+    <xsl:variable name="current-nodes" select="map:merge($current?documents?* ! map:entry(?path, .))"/>
+    <xsl:variable name="dependencies" as="map(*)*">
+      <xsl:for-each select="$vertices">
+        <xsl:variable name="v" select="."/>
+        <xsl:variable name="before" select="$previous-nodes($v)?dependencies?*"/>
+        <xsl:variable name="after" select="$current-nodes($v)?dependencies?*"/>
+        <xsl:if test="not(deep-equal($before, $after)) or map:contains($old, $v) ne map:contains($new, $v)">
+          <xsl:sequence select="map {
+            'path': $v,
+            'state': if (not(map:contains($old, $v))) then 'added'
+              else if (not(map:contains($new, $v))) then 'removed' else 'retained',
+            'added-dependencies': array {$after[not(. = $before)]},
+            'removed-dependencies': array {$before[not(. = $after)]}
+          }"/>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:variable name="changed" select="sort(distinct-values((
+      $anchors?path, $references?source-path, $dependencies?path)))"/>
+    <xsl:variable name="review" as="map(*)*">
+      <xsl:for-each select="$changed">
+        <xsl:variable name="v" select="."/>
+        <xsl:sequence select="map {
+          'path': $v,
+          'anchor-changes': count($anchors[?path eq $v]),
+          'reference-changes': count($references[?source-path eq $v]),
+          'dependency-change': exists($dependencies[?path eq $v]),
+          'baseline-impact': array {$previous-nodes($v)?impact?*},
+          'current-impact': array {$current-nodes($v)?impact?*}
+        }"/>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="map {
+      'format': 1, 'kind': 'document-dependency-comparison',
+      'anchor-changes': array {$anchors}, 'reference-changes': array {$references},
+      'dependency-changes': array {$dependencies}, 'review-plan': array {$review},
+      'baseline-cyclic-components': $previous?cyclic-components,
+      'current-cyclic-components': $current?cyclic-components
+    }"/>
+  </xsl:function>
+
+  <xsl:template name="compare-dependency-graphs">
+    <xsl:sequence select="g:graph-delta($baseline-corpus, $corpus,
+      $baseline-document-names, $document-names)"/>
+  </xsl:template>
+
   <xsl:template name="dependency-graph">
     <xsl:sequence select="g:graph($corpus, $document-names)"/>
   </xsl:template>
