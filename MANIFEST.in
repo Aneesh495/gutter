@@ -4,3 +4,5 @@ include tools/verify_distribution.py tools/verify_upstream_docbook.py
 recursive-include tests *.py *.xml *.json
 include tools/ci-lock.txt tools/verify_ci.sh
 recursive-include examples/revision-gate *.py *.sh
+include release/preview.json
+include tools/build_preview.py tools/publish_preview.py

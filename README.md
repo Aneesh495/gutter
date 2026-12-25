@@ -12,9 +12,9 @@ among explicitly listed files. A link never triggers a file read or network
 request. Compare a baseline and a current manual to fail only for findings
 introduced by the revision. Gutter does not validate the full DocBook grammar.
 
-The initial release is verified on Linux x86-64 with CPython 3.12.
-Installing on other platforms requires a compatible SaxonC wheel and is
-not part of this release's verification. For the repeatable offline check
+The initial release was verified on Linux x86-64 with CPython 3.12.
+The expanded preview uses the pinned SaxonC runtime and the Linux x86-64,
+macOS arm64 and macOS Intel verification matrix. For the repeatable offline check
 and hosted test matrix, see [Runner checks](docs/design.md#runner-checks).
 
 Install from a checkout:
@@ -503,3 +503,14 @@ paths canonicalized as a set), original input text, unchanged stylesheet
 and full native result; changing the proposed ID or review set fails even
 if the artifact is otherwise well formed. This has the same integrity-only
 scope as the graph receipt; it never accepts input paths from a receipt.
+
+### Immutable preview artifacts
+
+The v0.2 preview is a GitHub prerelease, not a PyPI publication. Its source
+archive and wheel are independently reproduced from two clean snapshots,
+with a SHA-256 sidecar and a receipt binding the exact commit and tree.
+The release gate installs the actual wheel offline and replays the reviewed
+rename and selection receipts; the publisher independently reconstructs
+and reads back the exact assets. Existing tags and partial releases are
+never overwritten. Verify the provided checksums and select a compatible
+pinned SaxonC wheel before installing offline.
