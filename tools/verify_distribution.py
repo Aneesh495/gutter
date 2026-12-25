@@ -148,6 +148,8 @@ def verify(wheelhouse):
         # Neither invocation depends on cwd being a checkout. The console
         # command is exercised with no inherited import path.
         cases = (
+            (("--graph", "--corpus", "--plan-anchor-rename", "chapters/setup.xml",
+              "sync-clock", "clock", "fixtures/corpus-baseline/manifest.json"), 0),
             (("--graph", "--corpus", "--preview-anchor-rename", "chapters/setup.xml",
               "sync-clock", "clock", "fixtures/corpus-baseline/manifest.json"), 0),
             (("--graph", "--corpus", "fixtures/corpus/manifest.json"), 0),
