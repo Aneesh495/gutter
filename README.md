@@ -405,3 +405,26 @@ hold up to 128 unique,
 case-sensitive names of 1–1,024 visible ASCII characters, excluding
 `#`. Neither a URI-shaped name nor a filename is looked up on disk or
 over the network. Several names can point to one listed path.
+
+### Native document dependency graph
+
+Run `gutter --corpus --graph manual.json` for a deterministic JSON inventory
+of supported navigation references. Format 1 includes each referring element's
+XPath, logical target path/name, anchor cardinality and resolution state.
+Local and unresolved references remain inventory evidence; only uniquely
+resolved cross-document links create dependency edges. External or unsupported
+navigation constructs remain outside the existing audit scope.
+
+For every manifest path, Gutter reports direct dependencies and dependents,
+transitive dependencies, and a shortest witness from each impacted dependent
+back to the selected document. The breadth-first traversal starts from the
+selected document in the reverse graph, resolving ties by lexical neighbor
+order. Mutually reachable document groups of two or more paths are reported
+once; local links never manufacture a document cycle. This is structural
+navigation impact, not a claim that every dependent has actually broken.
+The graph is informational (exit 0 for valid input; 2 for an invalid input);
+ordinary audit exit status and JSON formats are unchanged. Graph mode does
+not combine with audit-only output switches.
+
+XSLT owns shared reference resolution, inventory, adjacency and paths;
+the Python CLI only loads validated documents and transports the JSON.
