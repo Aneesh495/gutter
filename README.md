@@ -494,3 +494,12 @@ outside the modeled navigation graph are unaffected.
 The selected audit is executed natively for each planned manual against the
 complete manifest, so restricting report scope never restricts link resolution.
 These are current findings, not a revision-only gate.
+
+For a what-if rename, conservative rename plan or selective review, append
+`--analysis-receipt` to emit an exact reproducibility receipt. Replay by
+specifying the same explicit operation/manifests and
+`--verify-analysis-receipt receipt.json`. It binds the operation (review
+paths canonicalized as a set), original input text, unchanged stylesheet
+and full native result; changing the proposed ID or review set fails even
+if the artifact is otherwise well formed. This has the same integrity-only
+scope as the graph receipt; it never accepts input paths from a receipt.
