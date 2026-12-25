@@ -479,3 +479,18 @@ attribute XPath, before/after value and source document for each proposed
 edit. The bare and planned full audits expose which findings were avoided
 and which remain. No XML files are written, and no approval of the plan,
 grammar validation or inference about external documents is implied.
+
+For a selective inspection plan, repeat `--review-document DOC` in graph
+mode for each changed manifest document. The native conservative reverse
+traversal considers both resolved and attempted references to listed
+documents: a broken reference may become valid because the document changes.
+It reports one witness per changed document and dependent, preferring
+wholly resolved paths when one exists (even if an attempted-only path is
+shorter). Every edge reports resolution/unresolved counts and states.
+External and unmapped names stay outside the graph. The scope is a set of
+manuals to inspect, not proof that those manuals are broken or that manuals
+outside the modeled navigation graph are unaffected.
+
+The selected audit is executed natively for each planned manual against the
+complete manifest, so restricting report scope never restricts link resolution.
+These are current findings, not a revision-only gate.

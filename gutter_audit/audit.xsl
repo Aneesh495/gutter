@@ -21,6 +21,7 @@
   <xsl:param name="rename-old" as="xs:string?" select="()"/>
   <xsl:param name="rename-new" as="xs:string?" select="()"/>
   <xsl:param name="plan-rename" as="xs:boolean" select="false()"/>
+  <xsl:param name="review-paths-json" as="xs:string" select="'[]'"/>
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
   <xsl:variable name="olink-role" as="xs:string" select="'http://docbook.org/xlink/role/olink'"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
@@ -705,6 +706,81 @@
   <xsl:template name="compare-dependency-graphs">
     <xsl:sequence select="g:graph-delta($baseline-corpus, $corpus,
       $baseline-document-names, $document-names)"/>
+  </xsl:template>
+
+  <!-- Conservative review scope includes attempted links to listed documents,
+       not just uniquely resolved anchors. A missing anchor may be fixed by
+       the very revision being reviewed, so resolved-only traversal can miss it. -->
+  <xsl:function name="g:review-scope" as="map(*)">
+    <xsl:param name="documents" as="map(xs:string, document-node())"/>
+    <xsl:param name="names" as="map(xs:string, xs:string)"/>
+    <xsl:param name="seeds" as="xs:string*"/>
+    <xsl:variable name="vertices" select="sort(map:keys($documents))"/>
+    <xsl:choose>
+      <xsl:when test="empty($seeds) or count($seeds) ne count(distinct-values($seeds))
+        or not(every $seed in $seeds satisfies map:contains($documents,$seed))">
+        <xsl:sequence select="map {'kind':'invalid-review-scope','reason':'review paths must be distinct listed documents'}"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:variable name="references" select="g:inventory($documents,$names)"/>
+        <xsl:variable name="links" select="$references[?source-path ne ?target-path and ?target-path = $vertices]"/>
+        <xsl:variable name="reverse" as="map(xs:string,xs:string*)">
+          <xsl:map>
+            <xsl:for-each select="$vertices">
+              <xsl:variable name="v" select="."/>
+              <xsl:map-entry key="$v" select="sort(distinct-values($links[?target-path eq $v]?source-path))"/>
+            </xsl:for-each>
+          </xsl:map>
+        </xsl:variable>
+        <xsl:variable name="resolved" select="g:adjacency($vertices,$references,true())"/>
+        <xsl:variable name="paths" as="map(*)" select="map:merge(
+          $seeds ! map:entry(., g:paths($reverse,.)))"/>
+        <xsl:variable name="confirmed" as="map(*)" select="map:merge(
+          $seeds ! map:entry(., g:paths($resolved,.)))"/>
+        <xsl:variable name="affected" as="map(*)*">
+          <xsl:for-each select="sort(distinct-values($seeds ! map:keys($paths(.))))">
+            <xsl:variable name="v" select="."/>
+            <xsl:variable name="witnesses" as="map(*)*">
+              <xsl:for-each select="sort($seeds)[map:contains($paths(.),$v)]">
+                <xsl:variable name="seed" select="."/>
+                <!-- Prefer a wholly resolved witness, even when a shorter
+                     attempted-only path exists, and label both reachability forms. -->
+                <xsl:variable name="resolved-path" select="$confirmed($seed)($v)"/>
+                <xsl:variable name="path" select="reverse((($resolved-path,$paths($seed)($v))[1])?*)"/>
+                <xsl:variable name="edges" as="map(*)*">
+                  <xsl:for-each select="1 to (count($path)-1)">
+                    <xsl:variable name="i" select="."/>
+                    <xsl:variable name="rows" select="$links[?source-path eq $path[$i] and ?target-path eq $path[$i+1]]"/>
+                    <xsl:sequence select="map {
+                      'source':$path[$i], 'target':$path[$i+1],
+                      'resolved':count($rows[?state eq 'resolved']),
+                      'unresolved':count($rows[?state ne 'resolved']),
+                      'states':array{sort(distinct-values($rows?state))}
+                    }"/>
+                  </xsl:for-each>
+                </xsl:variable>
+                <xsl:sequence select="map {
+                  'changed-path':$seed, 'kind':if ($v eq $seed) then 'changed'
+                    else if (exists($resolved-path)) then 'resolved-reachable' else 'attempted-only-reachable',
+                  'distance':count($path)-1, 'witness':array{$path}, 'edges':array{$edges}
+                }"/>
+              </xsl:for-each>
+            </xsl:variable>
+            <xsl:sequence select="map {'path':$v,'witnesses':array{$witnesses}}"/>
+          </xsl:for-each>
+        </xsl:variable>
+        <xsl:sequence select="map {'format':1,'kind':'conservative-review-scope',
+          'changed-paths':array{sort($seeds)},'review-documents':array{$affected},
+          'outside-scope':array{$vertices[not(. = $affected?path)]},
+          'selected-audit':array{for $item in $affected return
+            map {'path':$item?path,
+              'report':g:audit($documents($item?path),$documents,$item?path,$names)}}}"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:function>
+
+  <xsl:template name="review-scope">
+    <xsl:sequence select="g:review-scope($corpus,$document-names,parse-json($review-paths-json)?*)"/>
   </xsl:template>
 
   <xsl:template name="dependency-graph">
