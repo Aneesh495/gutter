@@ -1,0 +1,98 @@
+name: Publish declared Gutter preview
+on:
+  push:
+    branches: [main]
+    paths: [release/preview.json]
+  pull_request:
+    paths:
+      - release/preview.json
+      - .github/workflows/release.yml
+      - tools/build_preview.py
+      - tools/publish_preview.py
+      - tests/test_preview_build.py
+
+permissions:
+  contents: read
+concurrency:
+  group: gutter-preview-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.12'
+      - name: Build twice with verified locked wheels
+        run: |
+          python -I -m pip --isolated --disable-pip-version-check download --timeout 60 --retries 3 --only-binary=:all: --no-deps --require-hashes --dest "$RUNNER_TEMP/wheelhouse" -r tools/ci-lock.txt
+          python -I -m venv "$RUNNER_TEMP/builder"
+          "$RUNNER_TEMP/builder/bin/python" -I -m pip --isolated --disable-pip-version-check install --no-index --only-binary=:all: --no-deps --require-hashes --find-links "$RUNNER_TEMP/wheelhouse" -r tools/ci-lock.txt
+          "$RUNNER_TEMP/builder/bin/python" tools/build_preview.py --output "$RUNNER_TEMP/verified"
+      - name: Verify actual preview wheel outside the source checkout
+        run: |
+          set -euo pipefail
+          python -I -m venv "$RUNNER_TEMP/consumer"
+          "$RUNNER_TEMP/consumer/bin/python" -I -m pip --isolated --disable-pip-version-check install --no-index --find-links "$RUNNER_TEMP/wheelhouse" "$RUNNER_TEMP/verified/gutter_docbook-0.2.0rc1-py3-none-any.whl"
+          work="$RUNNER_TEMP/relocated"
+          mkdir "$work"
+          cp -a tests/fixtures/corpus-baseline "$work/corpus"
+          cd "$work"
+          cmd="$RUNNER_TEMP/consumer/bin/gutter"
+          "$cmd" --graph --corpus --plan-anchor-rename chapters/setup.xml sync-clock clock corpus/manifest.json --analysis-receipt > plan.json
+          "$cmd" --graph --corpus --plan-anchor-rename chapters/setup.xml sync-clock clock corpus/manifest.json --verify-analysis-receipt plan.json
+          "$cmd" --graph --corpus --preview-anchor-rename chapters/setup.xml sync-clock clock corpus/manifest.json --analysis-receipt > bare.json
+          "$cmd" --graph --corpus --preview-anchor-rename chapters/setup.xml sync-clock clock corpus/manifest.json --verify-analysis-receipt bare.json
+          "$cmd" --graph --corpus --review-document intro.xml corpus/manifest.json --analysis-receipt > review.json
+          "$cmd" --graph --corpus --review-document intro.xml corpus/manifest.json --verify-analysis-receipt review.json
+          if "$cmd" --graph --corpus --preview-anchor-rename chapters/setup.xml sync-clock clock corpus/manifest.json --verify-analysis-receipt plan.json; then
+            echo "Wrong operation unexpectedly verified"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gutter-preview
+          path: ${{ runner.temp }}/verified
+          if-no-files-found: error
+  publish:
+    needs: [verify, archive]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1503497050'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: gutter-preview
+          path: ${{ runner.temp }}/verified
+      - name: Rebuild from independent exact checkout and compare
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -I -m pip --isolated --disable-pip-version-check download --timeout 60 --retries 3 --only-binary=:all: --no-deps --require-hashes --dest "$RUNNER_TEMP/wheelhouse" -r tools/ci-lock.txt
+          python -I -m venv "$RUNNER_TEMP/builder"
+          "$RUNNER_TEMP/builder/bin/python" -I -m pip --isolated --disable-pip-version-check install --no-index --only-binary=:all: --no-deps --require-hashes --find-links "$RUNNER_TEMP/wheelhouse" -r tools/ci-lock.txt
+          "$RUNNER_TEMP/builder/bin/python" tools/build_preview.py --output "$RUNNER_TEMP/rebuilt"
+          for f in gutter_docbook-0.2.0rc1.tar.gz gutter_docbook-0.2.0rc1-py3-none-any.whl SHA256SUMS receipt.json; do
+            cmp "$RUNNER_TEMP/verified/$f" "$RUNNER_TEMP/rebuilt/$f"
+          done
+      - name: Publish and read back exact assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/publish_preview.py "$RUNNER_TEMP/verified"
