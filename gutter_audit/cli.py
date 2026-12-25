@@ -254,7 +254,7 @@ def graph_input_identity(revision):
     }
 
 
-def graph_receipt(current, baseline, rendered):
+def graph_receipt(current, baseline, rendered, *, operation=None):
     envelope = {
         "format": 1,
         "kind": "gutter-graph-receipt",
@@ -263,6 +263,9 @@ def graph_receipt(current, baseline, rendered):
         "baseline": graph_input_identity(baseline),
         "report": json.loads(rendered),
     }
+    if operation is not None:
+        envelope["kind"] = "gutter-graph-analysis-receipt"
+        envelope["operation"] = operation
     receipt = canonical_json(envelope)
     if len(receipt) > MAX_GRAPH_RECEIPT_BYTES:
         raise ValueError("graph receipt exceeds 128 MiB")
@@ -474,6 +477,11 @@ def main():
                                 help="emit a canonical graph receipt bound to inputs and stylesheet")
     graph_receipts.add_argument("--verify-graph-receipt", type=Path,
                                 help="recompute and verify exact receipt bytes from explicitly supplied manifests")
+    analysis_receipts = parser.add_mutually_exclusive_group()
+    analysis_receipts.add_argument("--analysis-receipt", action="store_true",
+                                   help="bind exact what-if or review-scope analysis to a replayable receipt")
+    analysis_receipts.add_argument("--verify-analysis-receipt", type=Path,
+                                   help="recompute exact what-if or review-scope receipt from explicit inputs")
     parser.add_argument("--baseline-corpus", type=Path, help="compare with an older manifest (requires --corpus)")
     parser.add_argument("--locations", action="store_true", help="include exact XML element locations")
     parser.add_argument("--source-lines", action="store_true",
@@ -514,6 +522,9 @@ def main():
             parser.error("--sarif-path must be a canonical relative file path")
     source_lines = args.source_lines or wants_sarif
     locations = args.locations or source_lines
+    analysis = args.analysis_receipt or args.verify_analysis_receipt is not None
+    if analysis and not (args.graph and (args.preview_anchor_rename or args.plan_anchor_rename or args.review_document)):
+        parser.error("analysis receipts require a graph what-if or review-scope operation")
     if (args.graph_receipt or args.verify_graph_receipt is not None or args.preview_anchor_rename or args.plan_anchor_rename or args.review_document) and not args.graph:
         parser.error("graph receipt options require --graph")
     if args.graph:
@@ -527,10 +538,17 @@ def main():
                         if args.baseline_corpus is not None else None)
             rendered = dependency_graph(current, baseline, args.preview_anchor_rename or args.plan_anchor_rename,
                                         plan=args.plan_anchor_rename is not None, review=args.review_document)
-            if args.graph_receipt or args.verify_graph_receipt is not None:
-                receipt = graph_receipt(current, baseline, rendered)
-                if args.verify_graph_receipt is not None:
-                    supplied = read_regular_file(args.verify_graph_receipt, MAX_GRAPH_RECEIPT_BYTES)
+            if args.graph_receipt or args.verify_graph_receipt is not None or analysis:
+                operation = None
+                if analysis:
+                    operation = ({"kind": "review-scope", "documents": sorted(args.review_document)}
+                                 if args.review_document is not None else
+                                 {"kind": "anchor-rename-plan" if args.plan_anchor_rename else "anchor-rename-preview",
+                                  "rename": args.plan_anchor_rename or args.preview_anchor_rename})
+                receipt = graph_receipt(current, baseline, rendered, operation=operation)
+                verify_path = args.verify_analysis_receipt or args.verify_graph_receipt
+                if verify_path is not None:
+                    supplied = read_regular_file(verify_path, MAX_GRAPH_RECEIPT_BYTES)
                     if len(supplied) > MAX_GRAPH_RECEIPT_BYTES:
                         raise ValueError("graph receipt exceeds 128 MiB")
                     if supplied != receipt:

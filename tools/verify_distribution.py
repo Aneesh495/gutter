@@ -239,6 +239,23 @@ def verify(wheelhouse):
         rejected = run([command, *graph_options, "--verify-graph-receipt", receipt_path], work, env, check=False)
         if rejected.returncode != 2 or rejected.stdout:
             raise AssertionError("relocated graph replay accepted tampered bytes")
+        plan_options = ("--graph", "--corpus", "--plan-anchor-rename",
+                        "chapters/setup.xml", "sync-clock", "clock",
+                        "fixtures/corpus-baseline/manifest.json")
+        analysis = run([python, ROOT / "gutter.py", *plan_options, "--analysis-receipt"], work, env)
+        analysis_path = work / "analysis-receipt.json"
+        analysis_path.write_bytes(analysis.stdout)
+        installed_analysis = run([command, *plan_options, "--analysis-receipt"], work, env)
+        if analysis.stdout != installed_analysis.stdout:
+            raise AssertionError("relocated analysis receipt differs")
+        verified_analysis = run([command, *plan_options, "--verify-analysis-receipt", analysis_path], work, env)
+        if b'"verified":true' not in verified_analysis.stdout:
+            raise AssertionError("relocated plan replay not verified")
+        altered = list(plan_options)
+        altered[5] = "other"
+        denied = run([command, *altered, "--verify-analysis-receipt", analysis_path], work, env, check=False)
+        if denied.returncode != 2 or denied.stdout:
+            raise AssertionError("relocated replay accepted a changed plan")
         extra = ""
         if os.name == "posix" and shutil.which("bash", path=env.get("PATH")):
             gate_test = run(
