@@ -1,6 +1,7 @@
 <xsl:stylesheet version="3.0"
   xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
   xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  xmlns:fn="http://www.w3.org/2005/xpath-functions"
   xmlns:array="http://www.w3.org/2005/xpath-functions/array"
   xmlns:map="http://www.w3.org/2005/xpath-functions/map"
   xmlns:g="urn:gutter:audit"
@@ -19,6 +20,7 @@
   <xsl:param name="rename-document" as="xs:string?" select="()"/>
   <xsl:param name="rename-old" as="xs:string?" select="()"/>
   <xsl:param name="rename-new" as="xs:string?" select="()"/>
+  <xsl:param name="plan-rename" as="xs:boolean" select="false()"/>
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
   <xsl:variable name="olink-role" as="xs:string" select="'http://docbook.org/xlink/role/olink'"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
@@ -746,6 +748,128 @@
     <xsl:attribute name="xml:id" select="if (string(.) eq $old) then $new else string(.)"/>
   </xsl:template>
 
+  <!-- A proposed edit is evidence, not an on-disk write. Only references that
+       resolve to the exact selected declaration in the original corpus qualify. -->
+  <xsl:function name="g:replace-token" as="xs:string">
+    <xsl:param name="value" as="xs:string"/>
+    <xsl:param name="old" as="xs:string"/>
+    <xsl:param name="new" as="xs:string"/>
+    <xsl:sequence select="string-join(analyze-string($value, '\S+')/* !
+      (if (self::fn:match and string(.) eq $old) then $new else string(.)), '')"/>
+  </xsl:function>
+
+  <xsl:function name="g:edit" as="map(*)">
+    <xsl:param name="attribute" as="attribute()"/>
+    <xsl:param name="replacement" as="xs:string"/>
+    <xsl:param name="kind" as="xs:string"/>
+    <xsl:sequence select="map {'location':path($attribute), 'before':string($attribute),
+      'after':$replacement, 'kind':$kind}"/>
+  </xsl:function>
+
+  <xsl:function name="g:rename-edits" as="map(*)*">
+    <xsl:param name="source" as="xs:string"/>
+    <xsl:param name="target-path" as="xs:string"/>
+    <xsl:param name="anchor" as="element()"/>
+    <xsl:param name="old" as="xs:string"/>
+    <xsl:param name="new" as="xs:string"/>
+    <xsl:variable name="document" select="$corpus($source)"/>
+    <xsl:variable name="local" select="$source eq $target-path"/>
+    <xsl:if test="$local">
+      <xsl:sequence select="g:edit($anchor/@xml:id, $new, 'declaration')"/>
+    </xsl:if>
+    <xsl:for-each select="g:links($document,$source,$document-names)">
+      <xsl:variable name="link" select="."/>
+      <xsl:variable name="resolved-path" select="if (exists($link?target-document))
+        then $link?target-path else ($link?target-path,$source)[1]"/>
+      <xsl:if test="$link?target eq $old and $resolved-path eq $target-path
+        and g:resolution($link,$document,$corpus)?state eq 'resolved'">
+        <xsl:variable name="node" select="$link?node"/>
+        <xsl:choose>
+          <xsl:when test="$node[self::db:olink and not(@xlink:href)]">
+            <xsl:sequence select="g:edit($node/@targetptr,$new,'navigation')"/>
+          </xsl:when>
+          <xsl:when test="$node/@linkend">
+            <xsl:sequence select="g:edit($node/@linkend,g:replace-token(string($node/@linkend),$old,$new),'navigation')"/>
+          </xsl:when>
+          <xsl:otherwise>
+            <xsl:sequence select="g:edit($node/@xlink:href,
+              concat(substring-before(string($node/@xlink:href),'#'),'#',$new),'navigation')"/>
+          </xsl:otherwise>
+        </xsl:choose>
+      </xsl:if>
+    </xsl:for-each>
+    <xsl:if test="$local">
+      <!-- The same supported local label/typed reference predicates used by
+           audit, additionally gated on the actual original anchor type. -->
+      <xsl:variable name="labels" select="$document//db:xref/@endterm |
+        $document//db:biblioref/@endterm |
+        $document//db:link[@linkend and @endterm and not(@xlink:href)]
+          [not(*) and normalize-space(.) eq '']/@endterm"/>
+      <xsl:variable name="typed" as="attribute()*" select="(
+        if ($anchor/self::db:co) then $document//db:coref/@linkend else (),
+        if ($anchor/self::db:footnote) then $document//db:footnoteref/@linkend else (),
+        if ($anchor/self::db:glossentry) then ($document//db:glosssee/@otherterm,
+          $document//db:glossseealso/@otherterm,$document//db:firstterm/@linkend,
+          $document//db:glossterm/@linkend) else (),
+        if ($anchor/self::db:synopfragment) then $document//db:synopfragmentref/@linkend else (),
+        if ($anchor/self::db:biblioentry or $anchor/self::db:bibliomixed)
+          then $document//db:biblioref/@linkend else (),
+        if ($anchor/self::db:indexterm[@class eq 'startofrange'])
+          then $document//db:indexterm[@class eq 'endofrange'][. >> $anchor]/@startref else ()
+      )"/>
+      <xsl:for-each select="($labels,$typed)[normalize-space(.) eq $old]">
+        <xsl:sequence select="g:edit(.,g:replace-token(string(.),$old,$new),'local-idref')"/>
+      </xsl:for-each>
+      <xsl:variable name="lists" select="($document//db:indexterm/@zone,
+        if ($anchor/self::db:co or $anchor/self::db:area or $anchor/self::db:areaset)
+          then $document//db:callout/@arearefs else ())"/>
+      <xsl:for-each select="$lists[tokenize(normalize-space(.),'\s+') = $old]">
+        <xsl:sequence select="g:edit(.,g:replace-token(string(.),$old,$new),'local-idrefs')"/>
+      </xsl:for-each>
+    </xsl:if>
+  </xsl:function>
+
+  <xsl:mode name="g:repair" on-no-match="shallow-copy"/>
+  <xsl:template match="@*" mode="g:repair">
+    <xsl:param name="edits" as="map(xs:string, xs:string)" tunnel="yes"/>
+    <xsl:attribute name="{name(.)}" namespace="{namespace-uri(.)}"
+      select="if (map:contains($edits,path(.))) then $edits(path(.)) else string(.)"/>
+  </xsl:template>
+
+  <xsl:function name="g:rename-plan" as="map(*)">
+    <xsl:param name="document" as="document-node()"/>
+    <xsl:param name="bare-corpus" as="map(xs:string, document-node())"/>
+    <xsl:variable name="anchor" select="key('anchors',$rename-old,$document)"/>
+    <xsl:variable name="edits" as="map(*)" select="map:merge(
+      sort(map:keys($corpus)) ! map:entry(.,g:rename-edits(.,$rename-document,$anchor,$rename-old,$rename-new)))"/>
+    <xsl:variable name="revised" as="map(xs:string, document-node())">
+      <xsl:map>
+        <xsl:for-each select="sort(map:keys($corpus))">
+          <xsl:variable name="source" select="."/>
+          <xsl:variable name="changes" as="map(xs:string,xs:string)" select="map:merge(
+            $edits($source) ! map:entry(?location,?after), map {'duplicates':'reject'})"/>
+          <xsl:variable name="new-document" as="document-node()">
+            <xsl:document>
+              <xsl:apply-templates select="$corpus($source)/node()" mode="g:repair">
+                <xsl:with-param name="edits" select="$changes" tunnel="yes"/>
+              </xsl:apply-templates>
+            </xsl:document>
+          </xsl:variable>
+          <xsl:map-entry key="$source" select="$new-document"/>
+        </xsl:for-each>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:sequence select="map {
+      'format':1, 'kind':'anchor-rename-plan',
+      'operation':map {'path':$rename-document,'old':$rename-old,'new':$rename-new},
+      'edits':array {for $source in sort(map:keys($edits)) return
+        $edits($source) ! map:put(.,'path',$source)},
+      'bare-audit':g:compare-corpora($corpus,$bare-corpus,$document-names,$document-names),
+      'planned-audit':g:compare-corpora($corpus,$revised,$document-names,$document-names),
+      'planned-graph':g:graph-delta($corpus,$revised,$document-names,$document-names)
+    }"/>
+  </xsl:function>
+
   <xsl:template name="preview-anchor-rename">
     <xsl:variable name="doc" select="$corpus($rename-document)"/>
     <xsl:choose>
@@ -772,7 +896,7 @@
           </xsl:document>
         </xsl:variable>
         <xsl:variable name="new-corpus" select="map:put($corpus, $rename-document, $revised)"/>
-        <xsl:sequence select="map {
+        <xsl:sequence select="if ($plan-rename) then g:rename-plan($doc,$new-corpus) else map {
           'format': 1, 'kind': 'anchor-rename-preview',
           'operation': map {'path':$rename-document,'old':$rename-old,'new':$rename-new},
           'graph':g:graph-delta($corpus,$new-corpus,$document-names,$document-names),

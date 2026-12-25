@@ -207,7 +207,7 @@ def audit_corpus(documents, locations):
     return json.dumps(result, ensure_ascii=False, indent=2), result
 
 
-def dependency_graph(documents, baseline=None, rename=None):
+def dependency_graph(documents, baseline=None, rename=None, *, plan=False):
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, False)
         bind_corpus(processor, executable, documents)
@@ -215,6 +215,7 @@ def dependency_graph(documents, baseline=None, rename=None):
             for key, value in zip(("rename-document", "rename-old", "rename-new"), rename):
                 executable.set_parameter(key, processor.make_string_value(value))
             executable.set_parameter("include-locations", processor.make_boolean_value(True))
+            executable.set_parameter("plan-rename", processor.make_boolean_value(plan))
             rendered = executable.call_template_returning_string("preview-anchor-rename")
             result = json.loads(rendered)
             if result["kind"] == "invalid-anchor-rename":
@@ -458,6 +459,8 @@ def main():
     graph_receipts = parser.add_mutually_exclusive_group()
     graph_receipts.add_argument("--preview-anchor-rename", nargs=3, metavar=("DOC", "OLD", "NEW"),
                                 help="preview audit/graph changes from one hypothetical DocBook ID rename")
+    graph_receipts.add_argument("--plan-anchor-rename", nargs=3, metavar=("DOC", "OLD", "NEW"),
+                                help="plan resolved reference rewrites and verify in-memory audit delta")
     graph_receipts.add_argument("--graph-receipt", action="store_true",
                                 help="emit a canonical graph receipt bound to inputs and stylesheet")
     graph_receipts.add_argument("--verify-graph-receipt", type=Path,
@@ -502,10 +505,10 @@ def main():
             parser.error("--sarif-path must be a canonical relative file path")
     source_lines = args.source_lines or wants_sarif
     locations = args.locations or source_lines
-    if (args.graph_receipt or args.verify_graph_receipt is not None or args.preview_anchor_rename) and not args.graph:
+    if (args.graph_receipt or args.verify_graph_receipt is not None or args.preview_anchor_rename or args.plan_anchor_rename) and not args.graph:
         parser.error("graph receipt options require --graph")
     if args.graph:
-        if args.preview_anchor_rename and args.baseline_corpus:
+        if (args.preview_anchor_rename or args.plan_anchor_rename) and args.baseline_corpus:
             parser.error("--preview-anchor-rename cannot combine with --baseline-corpus")
         if not args.corpus or args.locations or args.source_lines or wants_sarif or args.summary:
             parser.error("--graph requires a corpus and cannot combine with audit output options")
@@ -513,7 +516,8 @@ def main():
             current = read_corpus_revision(args.input, "current")
             baseline = (read_corpus_revision(args.baseline_corpus, "baseline")
                         if args.baseline_corpus is not None else None)
-            rendered = dependency_graph(current, baseline, args.preview_anchor_rename)
+            rendered = dependency_graph(current, baseline, args.preview_anchor_rename or args.plan_anchor_rename,
+                                        plan=args.plan_anchor_rename is not None)
             if args.graph_receipt or args.verify_graph_receipt is not None:
                 receipt = graph_receipt(current, baseline, rendered)
                 if args.verify_graph_receipt is not None:

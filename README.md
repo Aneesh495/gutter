@@ -468,3 +468,14 @@ resolved by the new ID and new findings from the old ID are distinguished.
 This is a preview, not an auto-fix and not a claim that unmodeled external
 documents will remain valid. Invalid, duplicate or colliding IDs fail
 without output or edits.
+
+Use `--plan-anchor-rename DOC OLD NEW` instead of the bare preview to
+inspect a conservative in-memory repair plan. The native planner only
+rewrites supported references that resolve to the exact uniquely declared
+original anchor; identical IDs in other documents, external links and
+wrong-kind typed references do not qualify. It preserves list-token
+whitespace, the relative/alias portion of supported XLinks, and emits exact
+attribute XPath, before/after value and source document for each proposed
+edit. The bare and planned full audits expose which findings were avoided
+and which remain. No XML files are written, and no approval of the plan,
+grammar validation or inference about external documents is implied.
