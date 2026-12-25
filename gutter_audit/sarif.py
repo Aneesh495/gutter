@@ -66,6 +66,10 @@ def message(finding):
 
 def result_for(uri, finding, *, state=None):
     rule = finding["code"]
+    lines = finding.get("lines")
+    if (not isinstance(lines, list) or not lines
+            or any(type(line) is not int or line <= 0 for line in lines)):
+        raise ValueError("SARIF source lines must be a nonempty array of positive integers")
     if rule not in RULE_INDEX:
         raise ValueError(f"SARIF has no rule descriptor for {rule!r}")
     result = {
