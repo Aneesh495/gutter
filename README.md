@@ -454,3 +454,17 @@ Canonical manifests can be reordered without invalidation. Receipts are
 bounded at 128 MiB and are integrity checks, not signatures or proof of
 authorship. The relocated console command is tested against a checkout
 receipt and a deliberately modified receipt.
+
+### Preview an anchor rename without editing anything
+
+`gutter --corpus --graph --preview-anchor-rename chapters/setup.xml sync-clock clock manual.json`
+simulates changing exactly one uniquely declared DocBook ID to a previously
+unused bare NCName. XSLT constructs the revised document in memory using
+a shallow-copy mode, leaving every link and all on-disk input unchanged.
+The result contains the native navigation graph delta and full ordinary
+audit comparison, including typed IDREFs such as footnote, callout, and
+glossary references that do not create navigation edges. Existing findings
+resolved by the new ID and new findings from the old ID are distinguished.
+This is a preview, not an auto-fix and not a claim that unmodeled external
+documents will remain valid. Invalid, duplicate or colliding IDs fail
+without output or edits.

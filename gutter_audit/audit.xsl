@@ -16,6 +16,9 @@
   <xsl:param name="source-path" as="xs:string?" select="()"/>
   <xsl:param name="include-locations" as="xs:boolean" select="false()"/>
   <xsl:param name="include-baseline-state" as="xs:boolean" select="false()"/>
+  <xsl:param name="rename-document" as="xs:string?" select="()"/>
+  <xsl:param name="rename-old" as="xs:string?" select="()"/>
+  <xsl:param name="rename-new" as="xs:string?" select="()"/>
   <xsl:variable name="report-format" as="xs:integer" select="if ($include-locations) then 2 else 1"/>
   <xsl:variable name="olink-role" as="xs:string" select="'http://docbook.org/xlink/role/olink'"/>
   <xsl:key name="anchors" match="db:*[@xml:id]" use="string(@xml:id)"/>
@@ -706,15 +709,19 @@
     <xsl:sequence select="g:graph($corpus, $document-names)"/>
   </xsl:template>
 
-  <xsl:template name="compare-corpora">
+  <xsl:function name="g:compare-corpora" as="map(*)">
+    <xsl:param name="older" as="map(xs:string, document-node())"/>
+    <xsl:param name="newer" as="map(xs:string, document-node())"/>
+    <xsl:param name="older-names" as="map(xs:string, xs:string)"/>
+    <xsl:param name="newer-names" as="map(xs:string, xs:string)"/>
     <!-- Path identity is explicit, not inferred from matching filenames or anchors. -->
     <xsl:variable name="documents" as="map(*)*">
-      <xsl:for-each select="sort(distinct-values((map:keys($baseline-corpus), map:keys($corpus))))">
+      <xsl:for-each select="sort(distinct-values((map:keys($older), map:keys($newer))))">
         <xsl:variable name="path" select="."/>
-        <xsl:variable name="baseline-file" select="$baseline-corpus($path)"/>
-        <xsl:variable name="current-file" select="$corpus($path)"/>
-        <xsl:variable name="old" select="$baseline-file ! g:audit(., $baseline-corpus, $path, $baseline-document-names)?findings?*"/>
-        <xsl:variable name="new" select="$current-file ! g:audit(., $corpus, $path, $document-names)?findings?*"/>
+        <xsl:variable name="baseline-file" select="$older($path)"/>
+        <xsl:variable name="current-file" select="$newer($path)"/>
+        <xsl:variable name="old" select="$baseline-file ! g:audit(., $older, $path, $older-names)?findings?*"/>
+        <xsl:variable name="new" select="$current-file ! g:audit(., $newer, $path, $newer-names)?findings?*"/>
         <xsl:sequence select="map {
           'path': $path,
           'state': if (empty($baseline-file)) then 'added' else if (empty($current-file)) then 'removed' else 'retained',
@@ -723,6 +730,56 @@
       </xsl:for-each>
     </xsl:variable>
     <xsl:sequence select="map {'format': 4, 'kind': 'corpus-comparison', 'documents': array {$documents}}"/>
+  </xsl:function>
+
+  <xsl:template name="compare-corpora">
+    <xsl:sequence select="g:compare-corpora($baseline-corpus, $corpus,
+      $baseline-document-names, $document-names)"/>
+  </xsl:template>
+
+  <!-- What-if edits affect only in-memory XML and only the selected DocBook
+       declaration. All actual references remain unchanged. -->
+  <xsl:mode name="g:rename" on-no-match="shallow-copy"/>
+  <xsl:template match="db:*/@xml:id" mode="g:rename">
+    <xsl:param name="old" as="xs:string" tunnel="yes"/>
+    <xsl:param name="new" as="xs:string" tunnel="yes"/>
+    <xsl:attribute name="xml:id" select="if (string(.) eq $old) then $new else string(.)"/>
+  </xsl:template>
+
+  <xsl:template name="preview-anchor-rename">
+    <xsl:variable name="doc" select="$corpus($rename-document)"/>
+    <xsl:choose>
+      <xsl:when test="empty($doc)">
+        <xsl:sequence select="map {'kind':'invalid-anchor-rename', 'reason':'document is not listed'}"/>
+      </xsl:when>
+      <xsl:when test="not($rename-old castable as xs:NCName) or not($rename-new castable as xs:NCName)
+        or matches($rename-old, '\s') or matches($rename-new, '\s') or $rename-old eq $rename-new">
+        <xsl:sequence select="map {'kind':'invalid-anchor-rename', 'reason':'distinct bare NCNames required'}"/>
+      </xsl:when>
+      <xsl:when test="count(key('anchors', $rename-old, $doc)) ne 1">
+        <xsl:sequence select="map {'kind':'invalid-anchor-rename', 'reason':'old anchor must be uniquely declared'}"/>
+      </xsl:when>
+      <xsl:when test="exists(key('anchors', $rename-new, $doc))">
+        <xsl:sequence select="map {'kind':'invalid-anchor-rename', 'reason':'new anchor already declared'}"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:variable name="revised" as="document-node()">
+          <xsl:document>
+            <xsl:apply-templates select="$doc/node()" mode="g:rename">
+              <xsl:with-param name="old" select="$rename-old" tunnel="yes"/>
+              <xsl:with-param name="new" select="$rename-new" tunnel="yes"/>
+            </xsl:apply-templates>
+          </xsl:document>
+        </xsl:variable>
+        <xsl:variable name="new-corpus" select="map:put($corpus, $rename-document, $revised)"/>
+        <xsl:sequence select="map {
+          'format': 1, 'kind': 'anchor-rename-preview',
+          'operation': map {'path':$rename-document,'old':$rename-old,'new':$rename-new},
+          'graph':g:graph-delta($corpus,$new-corpus,$document-names,$document-names),
+          'audit':g:compare-corpora($corpus,$new-corpus,$document-names,$document-names)
+        }"/>
+      </xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
 
   <xsl:template match="/">
