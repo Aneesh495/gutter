@@ -112,6 +112,52 @@ class DependencyGraph(unittest.TestCase):
                 groups.add(component)
         self.assertEqual(graph['cyclic-components'], [list(g) for g in sorted(groups)])
 
+    def test_native_reachability_cover_does_not_remove_actual_docbook_references(self):
+        links = {'a': ['b', 'd'], 'b': ['c'], 'c': ['d'], 'd': [], 'e': []}
+        def docs(graph):
+            return {u+'.xml': '<anchor xml:id="id"/>' + ''.join(
+                f'<link xl:href="{v}.xml#id">x</link>' for v in vs)
+                for u, vs in graph.items()}
+        report = self.graph(docs(links), extra=('--reachability-cover',))
+        self.assertTrue(report['applicable'])
+        self.assertEqual(report['omitted'], [{'source':'a.xml','target':'d.xml'}])
+        self.assertEqual(report['retained'], [
+            {'source':'a.xml','target':'b.xml'}, {'source':'b.xml','target':'c.xml'},
+            {'source':'c.xml','target':'d.xml'}])
+        original = self.graph(docs(links))
+        self.assertEqual(original['documents'][0]['dependencies'], ['b.xml','d.xml'])
+        self.assertEqual(report, self.graph(dict(reversed(list(docs(links).items()))),
+                                            extra=('--reachability-cover',)))
+        links['d'] = ['a']
+        cyclic = self.graph(docs(links), extra=('--reachability-cover',))
+        self.assertFalse(cyclic['applicable'])
+        self.assertNotIn('retained', cyclic)
+
+    def test_native_cover_matches_deletion_oracle_on_seeded_dags(self):
+        rng = random.Random(735)
+        vertices = [str(i) for i in range(7)]
+        for _ in range(8):
+            links = {u: [v for v in vertices if u < v and rng.random() < .5]
+                     for u in vertices}
+            docs = {u+'.xml': '<anchor xml:id="id"/>' + ''.join(
+                f'<link xl:href="{v}.xml#id">x</link>' for v in vs)
+                for u, vs in links.items()}
+            got = self.graph(docs, extra=('--reachability-cover',))
+            expected = []
+            for u, vs in links.items():
+                for v in vs:
+                    pending = [w for w in vs if w != v]
+                    seen = set()
+                    while pending:
+                        w = pending.pop()
+                        if w in seen:
+                            continue
+                        seen.add(w)
+                        pending.extend(links[w])
+                    if v not in seen:
+                        expected.append({'source':u+'.xml','target':v+'.xml'})
+            self.assertEqual(got['retained'], expected)
+
 
 if __name__ == '__main__':
     unittest.main()

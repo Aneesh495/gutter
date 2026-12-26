@@ -207,7 +207,7 @@ def audit_corpus(documents, locations):
     return json.dumps(result, ensure_ascii=False, indent=2), result
 
 
-def dependency_graph(documents, baseline=None, rename=None, *, plan=False, review=None):
+def dependency_graph(documents, baseline=None, rename=None, *, plan=False, review=None, cover=False):
     with PySaxonProcessor(license=False) as processor:
         executable = compile_audit(processor, False)
         bind_corpus(processor, executable, documents)
@@ -231,7 +231,7 @@ def dependency_graph(documents, baseline=None, rename=None, *, plan=False, revie
         if baseline is not None:
             bind_corpus(processor, executable, baseline, prefix="baseline-")
             return executable.call_template_returning_string("compare-dependency-graphs")
-        return executable.call_template_returning_string("dependency-graph")
+        return executable.call_template_returning_string("dependency-reachability-cover" if cover else "dependency-graph")
 
 
 def canonical_json(value):
@@ -467,6 +467,8 @@ def main():
     mode.add_argument("--corpus", action="store_true", help="audit the documents listed in a JSON manifest")
     parser.add_argument("--graph", action="store_true", help="emit native corpus navigation and dependency graph")
     graph_receipts = parser.add_mutually_exclusive_group()
+    graph_receipts.add_argument("--reachability-cover", action="store_true",
+                                help="emit a derived acyclic reachability cover, not actual link edits")
     graph_receipts.add_argument("--preview-anchor-rename", nargs=3, metavar=("DOC", "OLD", "NEW"),
                                 help="preview audit/graph changes from one hypothetical DocBook ID rename")
     graph_receipts.add_argument("--plan-anchor-rename", nargs=3, metavar=("DOC", "OLD", "NEW"),
@@ -525,6 +527,8 @@ def main():
     analysis = args.analysis_receipt or args.verify_analysis_receipt is not None
     if analysis and not (args.graph and (args.preview_anchor_rename or args.plan_anchor_rename or args.review_document)):
         parser.error("analysis receipts require a graph what-if or review-scope operation")
+    if args.reachability_cover and (not args.graph or args.baseline_corpus is not None):
+        parser.error("--reachability-cover requires --graph without a baseline")
     if (args.graph_receipt or args.verify_graph_receipt is not None or args.preview_anchor_rename or args.plan_anchor_rename or args.review_document) and not args.graph:
         parser.error("graph receipt options require --graph")
     if args.graph:
@@ -537,7 +541,8 @@ def main():
             baseline = (read_corpus_revision(args.baseline_corpus, "baseline")
                         if args.baseline_corpus is not None else None)
             rendered = dependency_graph(current, baseline, args.preview_anchor_rename or args.plan_anchor_rename,
-                                        plan=args.plan_anchor_rename is not None, review=args.review_document)
+                                        plan=args.plan_anchor_rename is not None, review=args.review_document,
+                                        cover=args.reachability_cover)
             if args.graph_receipt or args.verify_graph_receipt is not None or analysis:
                 operation = None
                 if analysis:
