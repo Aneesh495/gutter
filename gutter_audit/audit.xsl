@@ -783,6 +783,36 @@
     <xsl:sequence select="g:review-scope($corpus,$document-names,parse-json($review-paths-json)?*)"/>
   </xsl:template>
 
+
+  <!-- A separate read-only diagnostic, not a replacement for actual references. -->
+  <xsl:template name="dependency-reachability-cover">
+    <xsl:variable name="graph" select="g:graph($corpus, $document-names)"/>
+    <xsl:choose>
+      <xsl:when test="array:size($graph?cyclic-components) gt 0">
+        <xsl:sequence select="map {'format':1,'kind':'document-reachability-cover',
+          'applicable':false(),'cyclic-components':$graph?cyclic-components}"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:variable name="nodes" select="map:merge($graph?documents?* ! map:entry(?path,.))"/>
+        <xsl:variable name="edges" as="map(*)*">
+          <xsl:for-each select="$graph?documents?*">
+            <xsl:variable name="u" select="?path"/>
+            <xsl:variable name="covered" select="distinct-values(
+              ?dependencies?* ! $nodes(.)?transitive-dependencies?*)"/>
+            <xsl:for-each select="?dependencies?*">
+              <xsl:sequence select="map {'source':$u,'target':.,
+                'redundant':. = $covered}"/>
+            </xsl:for-each>
+          </xsl:for-each>
+        </xsl:variable>
+        <xsl:sequence select="map {'format':1,'kind':'document-reachability-cover',
+          'applicable':true(),'documents':array{$graph?documents?*?path},
+          'retained':array{$edges[not(?redundant)] ! map:remove(.,'redundant')},
+          'omitted':array{$edges[?redundant] ! map:remove(.,'redundant')}}"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
   <xsl:template name="dependency-graph">
     <xsl:sequence select="g:graph($corpus, $document-names)"/>
   </xsl:template>
