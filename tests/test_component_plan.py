@@ -50,6 +50,33 @@ class ComponentPlan(unittest.TestCase):
             expected.append({'wave': len(expected)+1, 'components': [paths[u] for u in ready]})
             remaining.difference_update(ready)
         self.assertEqual(graph['waves'], expected)
+        # Independent edge-deletion reachability oracle on the component graph.
+        def reachable(start, adjacency):
+            seen = {start}
+            pending = [start]
+            while pending:
+                for v in adjacency[pending.pop()]:
+                    if v not in seen:
+                        seen.add(v)
+                        pending.append(v)
+            return seen
+        wanted = {(u,v) for u in ids for v in deps[u]}
+        redundant = set()
+        for u,v in wanted:
+            removed = {x:set(ys) for x,ys in deps.items()}
+            removed[u].remove(v)
+            if v in reachable(u, removed):
+                redundant.add((u,v))
+        cover = graph['reachability-cover']
+        kept = {(e['source'],e['target']) for e in cover['retained']}
+        self.assertEqual(kept, {(paths[u],paths[v]) for u,v in wanted-redundant})
+        self.assertEqual({(e['source'],e['target']) for e in cover['omitted']},
+                         {(paths[u],paths[v]) for u,v in redundant})
+        for e in cover['omitted']:
+            witness = e['witness']
+            self.assertEqual((witness[0],witness[-1]),(e['source'],e['target']))
+            self.assertGreaterEqual(len(witness),3)
+            self.assertTrue(all(pair in kept for pair in zip(witness,witness[1:])))
         return graph
 
     def test_merged_cycle_and_dependency_waves(self):
@@ -62,6 +89,22 @@ class ComponentPlan(unittest.TestCase):
         for _ in range(12):
             self.check_plan({u: {v for v in vertices if v != u and rng.random() < .19}
                              for u in vertices})
+
+    def test_manifest_limit_component_chain_and_shortcuts(self):
+        vertices = [f'{i:02}' for i in range(32)]
+        links = {u:set() for u in vertices}
+        for i in range(0,32,4):
+            for j in range(i,i+4):
+                links[vertices[j]].add(vertices[i+(j-i+1)%4])
+            if i+4 < 32:
+                links[vertices[i]].add(vertices[i+4])
+            if i+8 < 32:
+                links[vertices[i]].add(vertices[i+8])
+        got = self.check_plan(links)
+        self.assertEqual(len(got['components']),8)
+        self.assertEqual(len(got['reachability-cover']['retained']),7)
+        self.assertEqual(len(got['reachability-cover']['omitted']),6)
+        self.assertEqual(len(got['waves']),8)
 
     def test_only_resolved_edges_and_multiplicity(self):
         docs = {'a.xml': '<anchor xml:id="id"/><link xl:href="b.xml#id">one</link>'

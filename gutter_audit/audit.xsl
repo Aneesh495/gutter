@@ -910,7 +910,50 @@
     <xsl:sequence select="map {'format':1,'kind':'document-component-plan',
       'components':array{for $id in $ids return map {'id':$id,'members':$members($id),
         'cyclic':array:size($members($id)) gt 1,'dependencies':array{$deps($id)}}},
-      'edges':array{$edges},'waves':array{g:component-waves($deps,$ids,1)}}"/>
+      'edges':array{$edges},'waves':array{g:component-waves($deps,$ids,1)},
+      'reachability-cover':g:component-cover($deps,$ids)}"/>
+  </xsl:function>
+
+
+  <!-- A DAG component edge is redundant exactly when another immediate
+       dependency reaches the same target. Preserve a path in the reduced DAG
+       for each removed diagnostic edge; actual DocBook links remain untouched. -->
+  <xsl:function name="g:component-cover" as="map(*)">
+    <xsl:param name="deps" as="map(xs:string,xs:string*)"/>
+    <xsl:param name="ids" as="xs:string*"/>
+    <xsl:variable name="reach" select="map:merge($ids ! map:entry(.,g:paths($deps,.)))"/>
+    <xsl:variable name="cover" as="map(xs:string,xs:string*)">
+      <xsl:map>
+        <xsl:for-each select="$ids">
+          <xsl:variable name="u" select="."/>
+          <xsl:map-entry key="$u" select="$deps($u)[not(. = (
+            for $v in $deps($u) return map:keys($reach($v))[. ne $v]
+          ))]"/>
+        </xsl:for-each>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:variable name="retained" as="map(*)*">
+      <xsl:for-each select="$ids">
+        <xsl:variable name="u" select="."/>
+        <xsl:for-each select="$cover($u)">
+          <xsl:sequence select="map {'source':$u,'target':.}"/>
+        </xsl:for-each>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:variable name="omitted" as="map(*)*">
+      <xsl:for-each select="$ids">
+        <xsl:variable name="u" select="."/>
+        <xsl:variable name="paths" select="g:paths($cover,$u)"/>
+        <xsl:for-each select="$deps($u)[not(. = $cover($u))]">
+          <xsl:variable name="v" select="."/>
+          <xsl:if test="not(map:contains($paths,$v))">
+            <xsl:sequence select="error(QName('urn:gutter','invalid-cover'),'omitted edge has no retained path')"/>
+          </xsl:if>
+          <xsl:sequence select="map {'source':$u,'target':$v,'witness':$paths($v)}"/>
+        </xsl:for-each>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="map {'retained':array{$retained},'omitted':array{$omitted}}"/>
   </xsl:function>
 
   <xsl:template name="component-plan">
