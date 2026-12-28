@@ -514,3 +514,12 @@ rename and selection receipts; the publisher independently reconstructs
 and reads back the exact assets. Existing tags and partial releases are
 never overwritten. Verify the provided checksums and select a compatible
 pinned SaxonC wheel before installing offline.
+
+### Dependency-first component plans
+
+Run `gutter --corpus --graph --component-plan manifest.json` to group mutually
+reachable documents into components and schedule prerequisite components in
+earlier review waves. A component ID is its lexically first member. Each
+inter-component edge lists actual resolved source/target document pairs and
+their reference multiplicity; unresolved links are not claimed as edges.
+Cycles are grouped, not removed, and the command does not modify manuals.
