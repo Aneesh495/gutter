@@ -148,6 +148,9 @@ def verify(wheelhouse):
         # Neither invocation depends on cwd being a checkout. The console
         # command is exercised with no inherited import path.
         cases = (
+            (("--graph", "--corpus", "--component-plan", "fixtures/corpus/manifest.json"), 0),
+            (("--graph", "--corpus", "--component-plan", "--baseline-corpus",
+              "fixtures/corpus-baseline/manifest.json", "fixtures/corpus/manifest.json"), 0),
             (("--graph", "--corpus", "--review-document", "chapters/setup.xml",
               "fixtures/corpus/manifest.json"), 0),
             (("--graph", "--corpus", "--plan-anchor-rename", "chapters/setup.xml",
@@ -256,6 +259,21 @@ def verify(wheelhouse):
         denied = run([command, *altered, "--verify-analysis-receipt", analysis_path], work, env, check=False)
         if denied.returncode != 2 or denied.stdout:
             raise AssertionError("relocated replay accepted a changed plan")
+        component_options = ("--graph", "--corpus", "--component-plan", "--baseline-corpus",
+                             "fixtures/corpus-baseline/manifest.json", "fixtures/corpus/manifest.json")
+        component_receipt = run([python, ROOT / "gutter.py", *component_options, "--analysis-receipt"], work, env)
+        component_installed = run([command, *component_options, "--analysis-receipt"], work, env)
+        if component_receipt.stdout != component_installed.stdout:
+            raise AssertionError("installed component plan differs from source")
+        component_path = work / "component-plan-receipt.json"
+        component_path.write_bytes(component_receipt.stdout)
+        replay = run([command, *component_options, "--verify-analysis-receipt", component_path], work, env)
+        if b'"verified":true' not in replay.stdout:
+            raise AssertionError("relocated component comparison did not replay")
+        changed_operation = ("--graph", "--corpus", "--component-plan", "fixtures/corpus/manifest.json")
+        wrong = run([command, *changed_operation, "--verify-analysis-receipt", component_path], work, env, check=False)
+        if wrong.returncode != 2 or wrong.stdout:
+            raise AssertionError("component replay accepted wrong operation")
         extra = ""
         if os.name == "posix" and shutil.which("bash", path=env.get("PATH")):
             gate_test = run(

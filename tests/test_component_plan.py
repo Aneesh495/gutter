@@ -116,6 +116,53 @@ class ComponentPlan(unittest.TestCase):
         self.assertEqual(got['edges'], [{'source':'a.xml','target':'b.xml',
             'witnesses':[{'source':'a.xml','target':'b.xml','resolved-references':2}]}])
 
+    def test_revision_split_and_replay(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for version in ('old','new'):
+                folder = root/version
+                folder.mkdir()
+                docs = {'a.xml':'<anchor xml:id="id"/><link xl:href="b.xml#id">x</link>',
+                        'b.xml':'<anchor xml:id="id"/>' +
+                          ('<link xl:href="a.xml#id">x</link>' if version == 'old' else ''),
+                        'c.xml':'<anchor xml:id="id"/><link xl:href="a.xml#id">x</link>'}
+                for name,body in docs.items():
+                    (folder/name).write_text('<article xmlns="http://docbook.org/ns/docbook" '
+                        'xmlns:xl="http://www.w3.org/1999/xlink">'+body+'</article>')
+                (folder/'manifest.json').write_text(json.dumps({'documents':list(docs)}))
+            command = [sys.executable,str(graph_test.ROOT/'gutter.py'),'--corpus','--graph',
+                '--component-plan','--baseline-corpus',str(root/'old/manifest.json'),
+                str(root/'new/manifest.json')]
+            def invoke(*extra):
+                return subprocess.run([*command,*extra],cwd=root,capture_output=True,timeout=25)
+            result = invoke()
+            self.assertEqual(result.returncode,0,result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report['kind'],'document-component-plan-comparison')
+            changes = {entry['path']:entry for entry in report['document-changes']}
+            self.assertEqual(changes['a.xml']['lost-members'],['b.xml'])
+            self.assertEqual(changes['b.xml']['lost-members'],['a.xml'])
+            self.assertEqual((changes['c.xml']['before']['wave'],changes['c.xml']['after']['wave']),(2,3))
+            self.assertEqual(changes['c.xml']['gained-members'],[])
+            receipt = root/'receipt.json'
+            generated = invoke('--analysis-receipt')
+            self.assertEqual(generated.returncode,0,generated.stderr)
+            receipt.write_bytes(generated.stdout)
+            envelope = json.loads(generated.stdout)
+            self.assertEqual(envelope['operation'],{'kind':'component-plan-comparison'})
+            self.assertEqual(envelope['report'],report)
+            verified = invoke('--verify-analysis-receipt',str(receipt))
+            self.assertEqual(verified.returncode,0,verified.stderr)
+            receipt.write_bytes(generated.stdout+b' ')
+            denied = invoke('--verify-analysis-receipt',str(receipt))
+            self.assertEqual((denied.returncode,denied.stdout),(2,b''))
+
 
 if __name__ == '__main__':
     unittest.main()

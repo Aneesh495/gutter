@@ -230,7 +230,7 @@ def dependency_graph(documents, baseline=None, rename=None, *, plan=False, revie
             return rendered
         if baseline is not None:
             bind_corpus(processor, executable, baseline, prefix="baseline-")
-            return executable.call_template_returning_string("compare-dependency-graphs")
+            return executable.call_template_returning_string("compare-component-plans" if components else "compare-dependency-graphs")
         if components:
             return executable.call_template_returning_string("component-plan")
         return executable.call_template_returning_string("dependency-reachability-cover" if cover else "dependency-graph")
@@ -529,10 +529,12 @@ def main():
     source_lines = args.source_lines or wants_sarif
     locations = args.locations or source_lines
     analysis = args.analysis_receipt or args.verify_analysis_receipt is not None
-    if analysis and not (args.graph and (args.preview_anchor_rename or args.plan_anchor_rename or args.review_document)):
-        parser.error("analysis receipts require a graph what-if or review-scope operation")
-    if (args.reachability_cover or args.component_plan) and (not args.graph or args.baseline_corpus is not None):
-        parser.error("graph plan options require --graph without a baseline")
+    if analysis and not (args.graph and (args.preview_anchor_rename or args.plan_anchor_rename or args.review_document or args.component_plan)):
+        parser.error("analysis receipts require a graph what-if, review-scope or component-plan operation")
+    if args.reachability_cover and (not args.graph or args.baseline_corpus is not None):
+        parser.error("--reachability-cover requires --graph without a baseline")
+    if args.component_plan and not args.graph:
+        parser.error("--component-plan requires --graph")
     if (args.graph_receipt or args.verify_graph_receipt is not None or args.preview_anchor_rename or args.plan_anchor_rename or args.review_document) and not args.graph:
         parser.error("graph receipt options require --graph")
     if args.graph:
@@ -549,7 +551,9 @@ def main():
                                         cover=args.reachability_cover, components=args.component_plan)
             if args.graph_receipt or args.verify_graph_receipt is not None or analysis:
                 operation = None
-                if analysis:
+                if analysis and args.component_plan:
+                    operation = {"kind": "component-plan-comparison" if baseline is not None else "component-plan"}
+                elif analysis:
                     operation = ({"kind": "review-scope", "documents": sorted(args.review_document)}
                                  if args.review_document is not None else
                                  {"kind": "anchor-rename-plan" if args.plan_anchor_rename else "anchor-rename-preview",
