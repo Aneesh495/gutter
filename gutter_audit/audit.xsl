@@ -414,19 +414,47 @@
     </xsl:map>
   </xsl:function>
 
+  <xsl:function name="g:location-key" as="xs:string?">
+    <xsl:param name="finding" as="map(*)"/>
+    <xsl:sequence select="if (exists($finding?locations)) then serialize(
+      [g:identity($finding), $finding?locations], map {'method':'json'}) else ()"/>
+  </xsl:function>
+
   <xsl:function name="g:mark" as="map(*)*">
     <xsl:param name="findings" as="map(*)*"/>
-    <xsl:param name="other" as="map(xs:string, xs:integer)"/>
-    <!-- Consume matching occurrences in order, not just distinct signatures. -->
-    <xsl:iterate select="$findings">
+    <xsl:param name="other" as="map(*)*"/>
+    <!-- Match exact observed paths before consuming remaining equivalent
+         occurrences. Location is a preference, not identity: shifted paths
+         still match by semantic signature. Never deduplicate repeated marks. -->
+    <xsl:variable name="locations" as="map(xs:string, xs:integer)">
+      <xsl:map>
+        <xsl:for-each-group select="$other[exists(?locations)]" group-by="g:location-key(.)">
+          <xsl:map-entry key="current-grouping-key()" select="count(current-group())"/>
+        </xsl:for-each-group>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:variable name="exact" as="map(*)*">
+      <xsl:iterate select="$findings">
+        <xsl:param name="seen" as="map(xs:string, xs:integer)" select="map {}"/>
+        <xsl:variable name="key" select="g:location-key(.)"/>
+        <xsl:variable name="index" select="if (exists($key)) then ($seen($key),0)[1]+1 else 0"/>
+        <xsl:sequence select="map {'finding': ., 'matched': if (exists($key)) then $index le ($locations($key),0)[1] else false()}"/>
+        <xsl:next-iteration>
+          <xsl:with-param name="seen" select="if (exists($key)) then map:put($seen,$key,$index) else $seen"/>
+        </xsl:next-iteration>
+      </xsl:iterate>
+    </xsl:variable>
+    <xsl:variable name="total" select="g:counts($other)"/>
+    <xsl:variable name="used" select="g:counts($exact[?matched]?finding)"/>
+    <xsl:iterate select="$exact">
       <xsl:param name="seen" as="map(xs:string, xs:integer)" select="map {}"/>
-      <xsl:variable name="identity" select="g:identity(.)"/>
-      <xsl:variable name="index" select="($seen($identity), 0)[1] + 1"/>
+      <xsl:variable name="identity" select="g:identity(?finding)"/>
+      <xsl:variable name="index" select="($seen($identity),0)[1] + (if (?matched) then 0 else 1)"/>
       <xsl:sequence select="map {
-        'finding': ., 'matched': $index le ($other($identity), 0)[1]
+        'finding': ?finding, 'matched': ?matched or $index le (($total($identity),0)[1] - ($used($identity),0)[1])
       }"/>
       <xsl:next-iteration>
-        <xsl:with-param name="seen" select="map:put($seen, $identity, $index)"/>
+        <xsl:with-param name="seen" select="map:put($seen,$identity,$index)"/>
       </xsl:next-iteration>
     </xsl:iterate>
   </xsl:function>
@@ -442,7 +470,7 @@
       </xsl:map>
     </xsl:variable>
     <xsl:variable name="marked" as="map(*)*">
-      <xsl:for-each select="g:mark($new, g:counts($old))">
+      <xsl:for-each select="g:mark($new, $old)">
         <xsl:variable name="f" select="?finding"/>
         <xsl:variable name="old-count" select="
           if ($f?code eq 'duplicate-anchor') then $old-duplicate-counts($f?target) else ()"/>
@@ -460,7 +488,7 @@
       'format': $report-format, 'kind': 'comparison',
       'introduced': array { $marked[?introduced]?finding },
       'persisting': array { $marked[not(?introduced)]?finding },
-      'resolved': array { g:mark($old, g:counts($new))[not(?matched)]?finding }
+      'resolved': array { g:mark($old, $new)[not(?matched)]?finding }
     }"/>
   </xsl:function>
 
