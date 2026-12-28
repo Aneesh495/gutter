@@ -523,3 +523,8 @@ earlier review waves. A component ID is its lexically first member. Each
 inter-component edge lists actual resolved source/target document pairs and
 their reference multiplicity; unresolved links are not claimed as edges.
 Cycles are grouped, not removed, and the command does not modify manuals.
+
+The component plan also reports a derived minimal reachability cover. An
+omitted component edge includes a path using only retained component edges;
+its underlying reference occurrences remain in the full `edges` inventory.
+This is a review aid, not a recommendation to delete links.
