@@ -185,3 +185,23 @@ class Fragments(unittest.TestCase):
         status, reverse = self.audit(before, baseline=after)
         self.assertEqual(status, 0)
         self.assertEqual(reverse["resolved"], report["introduced"])
+
+
+class CalloutTargetMultiplicity(unittest.TestCase):
+    audit = Fragments.audit
+
+    def test_repeated_token_is_attributed_to_the_changed_callout(self):
+        before = ('<section xml:id="setup"><calloutlist>'
+                  '<callout arearefs="lost"><para>First</para></callout>'
+                  '<callout arearefs="lost"><para>Second</para></callout>'
+                  '</calloutlist></section>')
+        after = before.replace('arearefs="lost"', 'arearefs="lost lost"', 1)
+        status, comparison = self.audit(after, baseline=before, locations=True)
+        self.assertEqual(status, 1, comparison)
+        added, = comparison["introduced"]
+        self.assertEqual(added["code"], "missing-callout-area")
+        self.assertTrue(added["locations"][0].endswith("}callout[1]"), added)
+        self.assertEqual(len(comparison["persisting"]), 2)
+        self.assertTrue(any(f["locations"][0].endswith("}callout[2]")
+                            for f in comparison["persisting"]))
+        self.assertEqual(comparison["resolved"], [])
