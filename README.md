@@ -528,3 +528,10 @@ The component plan also reports a derived minimal reachability cover. An
 omitted component edge includes a path using only retained component edges;
 its underlying reference occurrences remain in the full `edges` inventory.
 This is a review aid, not a recommendation to delete links.
+
+Compare two revisions with `--component-plan --baseline-corpus old/manifest.json`
+plus the current manifest. The report includes both plans and each changed
+document's before/after component membership and dependency wave; unchanged
+documents are omitted from the delta. Add `--analysis-receipt` to bind the
+operation, source manifests and exact stylesheet, or `--verify-analysis-receipt FILE`
+to recompute and check it without changing the manuals.

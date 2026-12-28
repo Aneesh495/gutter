@@ -956,6 +956,59 @@
     <xsl:sequence select="map {'retained':array{$retained},'omitted':array{$omitted}}"/>
   </xsl:function>
 
+
+  <xsl:function name="g:component-index" as="map(xs:string,map(*))">
+    <xsl:param name="plan" as="map(*)"/>
+    <xsl:variable name="waves" as="map(xs:string,xs:integer)">
+      <xsl:map>
+        <xsl:for-each select="$plan?waves?*">
+          <xsl:variable name="wave" select="xs:integer(?wave)"/>
+          <xsl:for-each select="?components?*">
+            <xsl:map-entry key="." select="$wave"/>
+          </xsl:for-each>
+        </xsl:for-each>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:map>
+      <xsl:for-each select="$plan?components?*">
+        <xsl:variable name="c" select="."/>
+        <xsl:for-each select="?members?*">
+          <xsl:map-entry key="." select="map {'component':$c?id,'members':$c?members,
+            'wave':$waves($c?id)}"/>
+        </xsl:for-each>
+      </xsl:for-each>
+    </xsl:map>
+  </xsl:function>
+
+  <xsl:function name="g:component-plan-delta" as="map(*)">
+    <xsl:param name="before" as="map(*)"/>
+    <xsl:param name="after" as="map(*)"/>
+    <xsl:variable name="old" select="g:component-index($before)"/>
+    <xsl:variable name="new" select="g:component-index($after)"/>
+    <xsl:variable name="changes" as="map(*)*">
+      <xsl:for-each select="sort(distinct-values((map:keys($old),map:keys($new))))">
+        <xsl:variable name="doc" select="."/>
+        <xsl:variable name="a" select="$old($doc)"/>
+        <xsl:variable name="b" select="$new($doc)"/>
+        <xsl:if test="not(deep-equal($a,$b))">
+          <xsl:sequence select="map {'path':$doc,
+            'state':if (empty($a)) then 'added' else if (empty($b)) then 'removed' else 'changed',
+            'before':$a,'after':$b,
+            'gained-members':array{$b?members?*[not(. = $a?members?*)]},
+            'lost-members':array{$a?members?*[not(. = $b?members?*)]}}"/>
+        </xsl:if>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="map {'format':1,'kind':'document-component-plan-comparison',
+      'baseline':$before,'current':$after,'document-changes':array{$changes}}"/>
+  </xsl:function>
+
+  <xsl:template name="compare-component-plans">
+    <xsl:sequence select="g:component-plan-delta(
+      g:component-plan(g:graph($baseline-corpus,$baseline-document-names)),
+      g:component-plan(g:graph($corpus,$document-names)))"/>
+  </xsl:template>
+
   <xsl:template name="component-plan">
     <xsl:sequence select="g:component-plan(g:graph($corpus,$document-names))"/>
   </xsl:template>
