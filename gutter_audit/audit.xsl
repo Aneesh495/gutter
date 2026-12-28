@@ -841,6 +841,82 @@
     </xsl:choose>
   </xsl:template>
 
+
+  <!-- Condense mutually reachable documents before scheduling reviews.
+       Edges point from a dependent to its prerequisite; each wave contains
+       only components whose prerequisites are in strictly earlier waves. -->
+  <xsl:function name="g:component-waves" as="map(*)*">
+    <xsl:param name="deps" as="map(xs:string, xs:string*)"/>
+    <xsl:param name="remaining" as="xs:string*"/>
+    <xsl:param name="index" as="xs:integer"/>
+    <xsl:if test="exists($remaining)">
+      <xsl:variable name="ready" select="$remaining[not($deps(.) = $remaining)]"/>
+      <xsl:if test="empty($ready)">
+        <xsl:sequence select="error(QName('urn:gutter','invalid-condensation'), 'component graph is not acyclic')"/>
+      </xsl:if>
+      <xsl:sequence select="map {'wave':$index,'components':array{$ready}}"/>
+      <xsl:sequence select="g:component-waves($deps,$remaining[not(. = $ready)],$index+1)"/>
+    </xsl:if>
+  </xsl:function>
+
+  <xsl:function name="g:component-plan" as="map(*)">
+    <xsl:param name="graph" as="map(*)"/>
+    <xsl:variable name="nodes" select="$graph?documents?*"/>
+    <xsl:variable name="vertices" select="$nodes?path"/>
+    <xsl:variable name="cycles" select="$graph?cyclic-components?*"/>
+    <xsl:variable name="groups" as="array(xs:string)*"
+      select="($cycles, $vertices[not(. = $cycles?*)] ! array{.})"/>
+    <xsl:variable name="members" as="map(xs:string, array(xs:string))"
+      select="map:merge($groups ! map:entry(.?1,.))"/>
+    <xsl:variable name="component" as="map(xs:string,xs:string)">
+      <xsl:map>
+        <xsl:for-each select="$groups">
+          <xsl:variable name="id" select=".?1"/>
+          <xsl:for-each select=".?*">
+            <xsl:map-entry key="." select="$id"/>
+          </xsl:for-each>
+        </xsl:for-each>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:variable name="ids" select="sort(map:keys($members))"/>
+    <xsl:variable name="deps" as="map(xs:string,xs:string*)">
+      <xsl:map>
+        <xsl:for-each select="$ids">
+          <xsl:variable name="id" select="."/>
+          <xsl:map-entry key="$id" select="sort(distinct-values(
+            $nodes[?path = $members($id)?*]?dependencies?* ! $component(.)))[. ne $id]"/>
+        </xsl:for-each>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:variable name="edges" as="map(*)*">
+      <xsl:for-each select="$ids">
+        <xsl:variable name="source" select="."/>
+        <xsl:for-each select="$deps($source)">
+          <xsl:variable name="target" select="."/>
+          <xsl:variable name="witnesses" as="map(*)*">
+            <xsl:for-each select="$members($source)?*">
+              <xsl:variable name="u" select="."/>
+              <xsl:for-each select="$nodes[?path eq $u]?dependencies?*[. = $members($target)?*]">
+                <xsl:variable name="v" select="."/>
+                <xsl:sequence select="map {'source':$u,'target':$v,
+                  'resolved-references':count($graph?references?*[?state eq 'resolved' and ?source-path eq $u and ?target-path eq $v])}"/>
+              </xsl:for-each>
+            </xsl:for-each>
+          </xsl:variable>
+          <xsl:sequence select="map {'source':$source,'target':$target,'witnesses':array{$witnesses}}"/>
+        </xsl:for-each>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="map {'format':1,'kind':'document-component-plan',
+      'components':array{for $id in $ids return map {'id':$id,'members':$members($id),
+        'cyclic':array:size($members($id)) gt 1,'dependencies':array{$deps($id)}}},
+      'edges':array{$edges},'waves':array{g:component-waves($deps,$ids,1)}}"/>
+  </xsl:function>
+
+  <xsl:template name="component-plan">
+    <xsl:sequence select="g:component-plan(g:graph($corpus,$document-names))"/>
+  </xsl:template>
+
   <xsl:template name="dependency-graph">
     <xsl:sequence select="g:graph($corpus, $document-names)"/>
   </xsl:template>
