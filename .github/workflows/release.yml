@@ -42,10 +42,11 @@ jobs:
         run: |
           set -euo pipefail
           python -I -m venv "$RUNNER_TEMP/consumer"
-          "$RUNNER_TEMP/consumer/bin/python" -I -m pip --isolated --disable-pip-version-check install --no-index --find-links "$RUNNER_TEMP/wheelhouse" "$RUNNER_TEMP/verified/gutter_docbook-0.2.0rc1-py3-none-any.whl"
+          "$RUNNER_TEMP/consumer/bin/python" -I -m pip --isolated --disable-pip-version-check install --no-index --find-links "$RUNNER_TEMP/wheelhouse" "$RUNNER_TEMP/verified/gutter_docbook-0.3.0rc1-py3-none-any.whl"
           work="$RUNNER_TEMP/relocated"
           mkdir "$work"
           cp -a tests/fixtures/corpus-baseline "$work/corpus"
+          cp -a tests/fixtures/corpus "$work/current"
           cd "$work"
           cmd="$RUNNER_TEMP/consumer/bin/gutter"
           "$cmd" --graph --corpus --plan-anchor-rename chapters/setup.xml sync-clock clock corpus/manifest.json --analysis-receipt > plan.json
@@ -56,6 +57,34 @@ jobs:
           "$cmd" --graph --corpus --review-document intro.xml corpus/manifest.json --verify-analysis-receipt review.json
           if "$cmd" --graph --corpus --preview-anchor-rename chapters/setup.xml sync-clock clock corpus/manifest.json --verify-analysis-receipt plan.json; then
             echo "Wrong operation unexpectedly verified"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+          "$cmd" --graph --corpus --component-plan corpus/manifest.json --analysis-receipt > components.json
+          "$cmd" --graph --corpus --component-plan corpus/manifest.json --verify-analysis-receipt components.json
+          "$cmd" --graph --corpus --component-plan --baseline-corpus corpus/manifest.json current/manifest.json --analysis-receipt > comparison.json
+          "$cmd" --graph --corpus --component-plan --baseline-corpus corpus/manifest.json current/manifest.json --verify-analysis-receipt comparison.json
+          "$RUNNER_TEMP/consumer/bin/python" - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("components.json").read_text())["report"]
+          assert report["kind"] == "document-component-plan"
+          root, member = "chapters/setup.xml", "intro.xml"
+          assert len(report["components"]) == 1
+          certificate = report["components"][0]["certificate"]
+          assert certificate["root"] == root
+          assert certificate["mutual-paths"] == [{"member": member, "from-root": [root, member], "to-root": [member, root]}]
+          assert certificate["internal-edges"] == [
+              {"source": root, "target": member, "resolved-references": 1},
+              {"source": member, "target": root, "resolved-references": 2}]
+          comparison = json.loads(Path("comparison.json").read_text())["report"]
+          assert comparison["kind"] == "document-component-plan-comparison"
+          assert comparison["baseline"] == report
+          assert comparison["current"]["components"][0]["certificate"]["internal-edges"][-1]["resolved-references"] == 1
+          print("Relocated preview wheel: native SCC certificate, revision edge multiplicity, and both operation receipts verified")
+          PY
+          if "$cmd" --graph --corpus --component-plan corpus/manifest.json --verify-analysis-receipt comparison.json; then
+            echo "Wrong component operation unexpectedly verified"; exit 1
           else
             test "$?" -eq 2
           fi
@@ -89,7 +118,7 @@ jobs:
           python -I -m venv "$RUNNER_TEMP/builder"
           "$RUNNER_TEMP/builder/bin/python" -I -m pip --isolated --disable-pip-version-check install --no-index --only-binary=:all: --no-deps --require-hashes --find-links "$RUNNER_TEMP/wheelhouse" -r tools/ci-lock.txt
           "$RUNNER_TEMP/builder/bin/python" tools/build_preview.py --output "$RUNNER_TEMP/rebuilt"
-          for f in gutter_docbook-0.2.0rc1.tar.gz gutter_docbook-0.2.0rc1-py3-none-any.whl SHA256SUMS receipt.json; do
+          for f in gutter_docbook-0.3.0rc1.tar.gz gutter_docbook-0.3.0rc1-py3-none-any.whl SHA256SUMS receipt.json; do
             cmp "$RUNNER_TEMP/verified/$f" "$RUNNER_TEMP/rebuilt/$f"
           done
       - name: Publish and read back exact assets

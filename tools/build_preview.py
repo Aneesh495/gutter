@@ -18,7 +18,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.2.0rc1"
+VERSION = "0.3.0rc1"
 PREFIX = f"gutter_docbook-{VERSION}"
 SDIST = f"{PREFIX}.tar.gz"
 WHEEL = f"{PREFIX}-py3-none-any.whl"

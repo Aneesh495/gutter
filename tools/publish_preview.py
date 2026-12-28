@@ -14,8 +14,8 @@ from urllib.request import Request, urlopen
 
 from build_preview import ARCHIVES, sha
 
-TAG = "v0.2.0-preview"
-TITLE = "Gutter v0.2.0-preview"
+TAG = "v0.3.0-preview"
+TITLE = "Gutter v0.3.0-preview"
 REPOSITORY = "Aneesh495/gutter"
 REPOSITORY_ID = "1503497050"
 ASSETS = (*ARCHIVES, "SHA256SUMS", "receipt.json")
@@ -129,7 +129,7 @@ class GitHubProvider:
     def create(self, commit, dist):
         subprocess.run(["gh", "release", "create", TAG, "--repo", REPOSITORY,
             "--target", commit, "--title", TITLE, "--prerelease", "--notes",
-            "Verified DocBook corpus graph, revision impact, anchor repair planning and offline operation-bound receipt preview. Verify SHA256SUMS and receipt.json before installing the wheel.",
+            "Verified DocBook corpus graph, revision impact, anchor repair planning, dependency-first component waves, minimal reachability cover, cyclic path certificates, and operation-bound revision receipts. Verify SHA256SUMS and receipt.json before installing the wheel.",
             *[str(dist/name) for name in ASSETS]], check=True, timeout=120)
 
     def verify_assets(self, dist):
