@@ -101,10 +101,8 @@
     <xsl:variable name="source" select="$callout/ancestor-or-self::db:*[@xml:id][1]/@xml:id ! string(.)"/>
     <xsl:variable name="ids" select="tokenize(normalize-space($callout/@arearefs), '\s+')"/>
     <!-- A present but blank IDREFS list has no usable mark. -->
-    <!-- A marker may repeat an IDREF; report each broken target once
-         per marker while retaining separate diagnostics for separate markers. -->
-    <xsl:for-each-group select="if (exists($ids)) then $ids else ''" group-by=".">
-      <xsl:variable name="target" select="current-grouping-key()"/>
+    <xsl:for-each select="if (exists($ids)) then $ids else ''">
+      <xsl:variable name="target" select="."/>
       <xsl:variable name="code" as="xs:string?">
         <xsl:choose>
           <xsl:when test="$target eq ''"><xsl:sequence select="'empty-callout-areas'"/></xsl:when>
@@ -120,7 +118,7 @@
       <xsl:if test="exists($code)">
         <xsl:sequence select="g:locate(map {'code': $code, 'target': $target, 'source': $source}, $callout)"/>
       </xsl:if>
-    </xsl:for-each-group>
+    </xsl:for-each>
   </xsl:function>
 
   <xsl:function name="g:named-reference" as="map(*)?">
