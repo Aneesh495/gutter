@@ -535,3 +535,9 @@ document's before/after component membership and dependency wave; unchanged
 documents are omitted from the delta. Add `--analysis-receipt` to bind the
 operation, source manifests and exact stylesheet, or `--verify-analysis-receipt FILE`
 to recompute and check it without changing the manuals.
+
+Each component also includes its original internal edge inventory and a
+mutual-reachability certificate: a shortest directed path from the representative
+to every other member and back, using only component members. A singleton
+component has no pairwise path claims. This explains why the component must
+be reviewed as a unit rather than hiding the cycle behind a group label.

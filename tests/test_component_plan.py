@@ -30,10 +30,37 @@ class ComponentPlan(unittest.TestCase):
         ids = sorted(set(group.values()))
         deps = {u: {group[v] for x in vertices if group[x] == u
                     for v in links[x] if group[v] != u} for u in ids}
-        self.assertEqual(graph['components'], [
+        self.assertEqual([{k:v for k,v in entry.items() if k != 'certificate'}
+                          for entry in graph['components']], [
             {'id': paths[u], 'members': [paths[v] for v in vertices if group[v] == u],
              'cyclic': sum(group[v] == u for v in vertices) > 1,
              'dependencies': [paths[v] for v in sorted(deps[u])]} for u in ids])
+        # Literal internal adjacency and mutual reachability witnesses.
+        from collections import deque
+        def shortest(start, target, allowed):
+            pending = deque([[start]])
+            seen = {start}
+            while pending:
+                path = pending.popleft()
+                if path[-1] == target:
+                    return [paths[u] for u in path]
+                for v in sorted(links[path[-1]] & allowed):
+                    if v not in seen:
+                        seen.add(v)
+                        pending.append(path + [v])
+            self.fail("component oracle could not reach member")
+        for entry in graph['components']:
+            root = entry['id'][:-4]
+            members = {v for v in vertices if group[v] == root}
+            expected = {'root':paths[root],
+                        'mutual-paths':[{'member':paths[v],
+                            'from-root':shortest(root,v,members),
+                            'to-root':shortest(v,root,members)}
+                            for v in sorted(members-{root})],
+                        'internal-edges':[{'source':paths[u],'target':paths[v],
+                            'resolved-references':1} for u in sorted(members)
+                            for v in sorted(links[u] & members)]}
+            self.assertEqual(entry['certificate'],expected)
         want_edges = []
         for u in ids:
             for v in sorted(deps[u]):

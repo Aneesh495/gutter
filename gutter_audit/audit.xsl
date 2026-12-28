@@ -859,6 +859,47 @@
     </xsl:if>
   </xsl:function>
 
+
+  <!-- A component's membership is justified by a pair of actual directed
+       paths between its representative and every other member. The internal
+       graph is restricted to the component; cross-component edges cannot serve
+       as evidence. -->
+  <xsl:function name="g:component-certificate" as="map(*)">
+    <xsl:param name="graph" as="map(*)"/>
+    <xsl:param name="members" as="xs:string*"/>
+    <xsl:variable name="root" select="$members[1]"/>
+    <xsl:variable name="nodes" select="$graph?documents?*[?path = $members]"/>
+    <xsl:variable name="adj" as="map(xs:string,xs:string*)">
+      <xsl:map>
+        <xsl:for-each select="$nodes">
+          <xsl:map-entry key="?path" select="?dependencies?*[. = $members]"/>
+        </xsl:for-each>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:variable name="from-root" select="g:paths($adj,$root)"/>
+    <xsl:variable name="proof" as="map(*)*">
+      <xsl:for-each select="tail($members)">
+        <xsl:variable name="v" select="."/>
+        <xsl:variable name="to-root" select="g:paths($adj,$v)($root)"/>
+        <xsl:if test="not(map:contains($from-root,$v)) or empty($to-root)">
+          <xsl:sequence select="error(QName('urn:gutter','invalid-component'),'reported members are not mutually reachable')"/>
+        </xsl:if>
+        <xsl:sequence select="map {'member':$v,'from-root':$from-root($v),'to-root':$to-root}"/>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:variable name="edges" as="map(*)*">
+      <xsl:for-each select="$members">
+        <xsl:variable name="u" select="."/>
+        <xsl:for-each select="$adj($u)">
+          <xsl:variable name="v" select="."/>
+          <xsl:sequence select="map {'source':$u,'target':$v,
+            'resolved-references':count($graph?references?*[?state eq 'resolved' and ?source-path eq $u and ?target-path eq $v])}"/>
+        </xsl:for-each>
+      </xsl:for-each>
+    </xsl:variable>
+    <xsl:sequence select="map {'root':$root,'mutual-paths':array{$proof},'internal-edges':array{$edges}}"/>
+  </xsl:function>
+
   <xsl:function name="g:component-plan" as="map(*)">
     <xsl:param name="graph" as="map(*)"/>
     <xsl:variable name="nodes" select="$graph?documents?*"/>
@@ -909,7 +950,8 @@
     </xsl:variable>
     <xsl:sequence select="map {'format':1,'kind':'document-component-plan',
       'components':array{for $id in $ids return map {'id':$id,'members':$members($id),
-        'cyclic':array:size($members($id)) gt 1,'dependencies':array{$deps($id)}}},
+        'cyclic':array:size($members($id)) gt 1,'dependencies':array{$deps($id)},
+        'certificate':g:component-certificate($graph,$members($id)?*)}},
       'edges':array{$edges},'waves':array{g:component-waves($deps,$ids,1)},
       'reachability-cover':g:component-cover($deps,$ids)}"/>
   </xsl:function>
