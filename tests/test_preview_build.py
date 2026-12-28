@@ -39,9 +39,10 @@ def wheel_fixture(tamper=False):
 
 class PreviewArchiveTests(unittest.TestCase):
     def test_current_preview_version_and_immutable_declaration_agree(self):
-        import re
         root = Path(__file__).resolve().parents[1]
-        versions = re.findall(r'(?m)^version = "([^"]+)"
+        version_lines = [line.strip() for line in (root / "pyproject.toml").read_text().splitlines()
+                         if line.strip().startswith("version = ")]
+        self.assertEqual(version_lines, [f'version = "{VERSION}"'])
         self.assertEqual(TAG, "v" + VERSION.removesuffix("rc1") + "-preview")
         self.assertEqual(json.loads((root / "release" / "preview.json").read_text()), DECLARATION)
 
