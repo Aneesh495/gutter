@@ -11,8 +11,8 @@ import unittest
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from build_preview import ARCHIVES, canonical_sdist, sha, wheel_payload
-from publish_preview import ASSETS, TAG, event_commit, publish, validate_dist
+from build_preview import VERSION, ARCHIVES, canonical_sdist, sha, wheel_payload
+from publish_preview import DECLARATION, ASSETS, TAG, event_commit, publish, validate_dist
 
 
 def tar_fixture(mtime, names):
@@ -38,6 +38,14 @@ def wheel_fixture(tamper=False):
 
 
 class PreviewArchiveTests(unittest.TestCase):
+    def test_current_preview_version_and_immutable_declaration_agree(self):
+        root = Path(__file__).resolve().parents[1]
+        version_lines = [line.strip() for line in (root / "pyproject.toml").read_text().splitlines()
+                         if line.strip().startswith("version = ")]
+        self.assertEqual(version_lines, [f'version = "{VERSION}"'])
+        self.assertEqual(TAG, "v" + VERSION.removesuffix("rc1") + "-preview")
+        self.assertEqual(json.loads((root / "release" / "preview.json").read_text()), DECLARATION)
+
     def test_canonical_sdist_metadata_and_order(self):
         first = canonical_sdist(tar_fixture(1, ["pkg/b", "pkg/a"]))
         second = canonical_sdist(tar_fixture(2, ["pkg/a", "pkg/b"]))
