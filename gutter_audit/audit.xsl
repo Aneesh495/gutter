@@ -869,6 +869,33 @@
   </xsl:function>
 
 
+  <!-- Reconstruct the same first lexicographic shortest forward witness
+       using a single reverse-root distance map. Reversing a chosen reverse
+       witness would not preserve the original forward tie order. -->
+  <xsl:function name="g:path-to-root" as="array(xs:string)?">
+    <xsl:param name="adj" as="map(xs:string,xs:string*)"/>
+    <xsl:param name="distances" as="map(xs:string,array(xs:string))"/>
+    <xsl:param name="v" as="xs:string"/>
+    <xsl:param name="root" as="xs:string"/>
+    <xsl:choose>
+      <xsl:when test="$v eq $root">
+        <xsl:sequence select="[$root]"/>
+      </xsl:when>
+      <xsl:when test="map:contains($distances,$v)">
+        <xsl:variable name="distance" select="array:size($distances($v))"/>
+        <xsl:variable name="next" select="$adj($v)[
+          if (map:contains($distances,.)) then array:size($distances(.)) eq $distance - 1
+          else false()][1]"/>
+        <xsl:if test="exists($next)">
+          <xsl:variable name="tail" select="g:path-to-root($adj,$distances,$next,$root)"/>
+          <xsl:if test="exists($tail)">
+            <xsl:sequence select="array{$v,$tail?*}"/>
+          </xsl:if>
+        </xsl:if>
+      </xsl:when>
+    </xsl:choose>
+  </xsl:function>
+
   <!-- A component's membership is justified by a pair of actual directed
        paths between its representative and every other member. The internal
        graph is restricted to the component; cross-component edges cannot serve
@@ -886,10 +913,19 @@
       </xsl:map>
     </xsl:variable>
     <xsl:variable name="from-root" select="g:paths($adj,$root)"/>
+    <xsl:variable name="reverse" as="map(xs:string,xs:string*)">
+      <xsl:map>
+        <xsl:for-each select="$members">
+          <xsl:variable name="v" select="."/>
+          <xsl:map-entry key="$v" select="$members[$v = $adj(.)]"/>
+        </xsl:for-each>
+      </xsl:map>
+    </xsl:variable>
+    <xsl:variable name="distances" select="g:paths($reverse,$root)"/>
     <xsl:variable name="proof" as="map(*)*">
       <xsl:for-each select="tail($members)">
         <xsl:variable name="v" select="."/>
-        <xsl:variable name="to-root" select="g:paths($adj,$v)($root)"/>
+        <xsl:variable name="to-root" select="g:path-to-root($adj,$distances,$v,$root)"/>
         <xsl:if test="not(map:contains($from-root,$v)) or empty($to-root)">
           <xsl:sequence select="error(QName('urn:gutter','invalid-component'),'reported members are not mutually reachable')"/>
         </xsl:if>
