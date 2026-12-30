@@ -133,6 +133,21 @@ class ComponentPlan(unittest.TestCase):
         self.assertEqual(len(got['reachability-cover']['omitted']),6)
         self.assertEqual(len(got['waves']),8)
 
+
+    def test_component_witness_forward_lexicographic_ties(self):
+        # Reverse BFS discovers d/c before e/b; forward BFS from z
+        # prefers b/e. Distances, not reversed witness paths, preserve this.
+        links = {'a': {'z'}, 'b': {'e'}, 'c': {'d'},
+                 'd': {'a'}, 'e': {'a'}, 'z': {'b', 'c'}}
+        graph = self.check_plan(links)
+        proof = graph['components'][0]['certificate']['mutual-paths']
+        witness = next(row for row in proof if row['member'] == 'z.xml')
+        self.assertEqual(witness['to-root'], ['z.xml','b.xml','e.xml','a.xml'])
+        vertices = [f'{i:02}' for i in range(16)]
+        dense = {u: {vertices[(i+j)%16] for j in range(1,8)}
+                 for i,u in enumerate(vertices)}
+        self.check_plan(dense)
+
     def test_only_resolved_edges_and_multiplicity(self):
         docs = {'a.xml': '<anchor xml:id="id"/><link xl:href="b.xml#id">one</link>'
                          '<link xl:href="b.xml#id">two</link><link xl:href="c.xml#missing">bad</link>',
