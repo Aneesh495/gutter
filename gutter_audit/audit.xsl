@@ -520,14 +520,23 @@
     <xsl:param name="vertices" as="xs:string*"/>
     <xsl:param name="references" as="map(*)*"/>
     <xsl:param name="reverse" as="xs:boolean"/>
+    <!-- Partition resolved inter-document references once by endpoint, rather
+         than filtering the full occurrence sequence for each vertex. Keep
+         the inventory unchanged; only adjacency deduplicates neighbors. -->
+    <xsl:variable name="edges" select="$references[?state eq 'resolved' and ?source-path ne ?target-path]"/>
+    <xsl:variable name="by-vertex" as="map(xs:string, xs:string*)">
+      <xsl:map>
+        <xsl:for-each-group select="$edges"
+          group-by="if ($reverse) then ?target-path else ?source-path">
+          <xsl:map-entry key="current-grouping-key()" select="sort(distinct-values(
+            if ($reverse) then current-group()?source-path else current-group()?target-path
+          ))"/>
+        </xsl:for-each-group>
+      </xsl:map>
+    </xsl:variable>
     <xsl:map>
       <xsl:for-each select="$vertices">
-        <xsl:variable name="vertex" select="."/>
-        <xsl:variable name="edges" select="$references[?state eq 'resolved' and ?source-path ne ?target-path]"/>
-        <xsl:map-entry key="$vertex" select="sort(distinct-values(
-          if ($reverse) then $edges[?target-path eq $vertex]?source-path
-          else $edges[?source-path eq $vertex]?target-path
-        ))"/>
+        <xsl:map-entry key="." select="map:get($by-vertex, .)"/>
       </xsl:for-each>
     </xsl:map>
   </xsl:function>

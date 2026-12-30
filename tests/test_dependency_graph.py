@@ -112,6 +112,31 @@ class DependencyGraph(unittest.TestCase):
                 groups.add(component)
         self.assertEqual(graph['cyclic-components'], [list(g) for g in sorted(groups)])
 
+    def test_grouped_adjacency_retains_reference_inventory_and_isolated_vertices(self):
+        names = [f"graph-{i:02}.xml" for i in range(12)]
+        edges = {u: set() for u in names}
+        documents = {}
+        # Deliberately reversed target ordering, different repetition counts,
+        # self references and unresolved occurrences in the same corpus.
+        for i, u in enumerate(names):
+            links = ['<anchor xml:id="id"/>', '<xref linkend="id"/>']
+            if i < 9:
+                for j in sorted({(i + 1) % 9, (i + 4) % 9}, reverse=True):
+                    v = names[j]
+                    edges[u].add(v)
+                    links += [f'<link xl:href="{v}#id">x</link>'] * (i + 2)
+                    links += [f'<link xl:href="{v}#missing">x</link>']
+            documents[u] = "".join(links)
+        graph = self.graph(documents)
+        self.assertEqual(graph, self.graph(dict(reversed(list(documents.items())))))
+        self.assertEqual(len(graph["references"]), 12 + sum(2 * (i + 3) for i in range(9)))
+        self.assertEqual(sum(r["state"] == "missing-target" for r in graph["references"]), 18)
+        for node in graph["documents"]:
+            u = node["path"]
+            self.assertEqual(node["dependencies"], sorted(edges[u]))
+            self.assertEqual(node["dependents"], sorted(v for v in names if u in edges[v]))
+        self.assertEqual(graph["cyclic-components"], [names[:9]])
+
     def test_native_reachability_cover_does_not_remove_actual_docbook_references(self):
         links = {'a': ['b', 'd'], 'b': ['c'], 'c': ['d'], 'd': [], 'e': []}
         def docs(graph):
